@@ -61,6 +61,12 @@
   const PLACE_KINDS = ["regions", "counties", "neighbourhoods", "places"];
   for (const kind of PLACE_KINDS) for (const p of P[kind]) placeById.set(p.id, { ...p, kind });
 
+  // "Near <place>" for the player's own pins, instead of raw grid coordinates.
+  const NEAR_KINDS = ["neighbourhoods", "places", "regions"];
+  const nearestPlace = (pos) => { let best = null, bd = Infinity;
+    for (const k of NEAR_KINDS) for (const p of P[k]) { const d = Math.hypot(p.pos[0] - pos[0], p.pos[1] - pos[1]); if (d < bd) { bd = d; best = p; } }
+    return best ? best.name : "Leonida"; };
+
   const SETS = [];
   for (const g of window.COLLECTIBLE_GROUPS) for (const s of g.sets) SETS.push({ ...s, group: g.name, groupId: g.id, spots: s.spots || {} });
   const setById = new Map(SETS.map((s) => [s.id, s]));
@@ -133,15 +139,6 @@
   map.setMaxBounds(bounds.pad(0.15));
   map.fitBounds(bounds, { padding: [10, 10] });
   L.control.zoom({ position: "bottomright" }).addTo(map);
-
-  // Coordinates readout: shows the map centre until the pointer is over the map (touch devices: always the centre).
-  const coordsEl = $("#coords");
-  let pointerOnMap = false;
-  const showCentre = () => { if (!pointerOnMap) { const [x, y] = xy(map.getCenter()); coordsEl.textContent = `centre x ${x} · y ${y}`; } };
-  map.on("mousemove", (e) => { pointerOnMap = true; const [x, y] = xy(e.latlng); coordsEl.textContent = `x ${x} · y ${y}`; });
-  map.getContainer().addEventListener("mouseleave", () => { pointerOnMap = false; showCentre(); });
-  map.on("move", showCentre);
-  showCentre();
 
   const layers = {}; // key -> L.LayerGroup
   const markers = new Map(); // id -> marker
@@ -313,7 +310,7 @@
   // custom pins
   function customPopup(c) {
     return `<div class="pop"><div class="meta"><span class="tag approx">my pin</span></div>
-      <h3>${esc(c.name)}</h3><p>x ${c.pos[0]} · y ${c.pos[1]} — drag to move.</p>
+      <h3>${esc(c.name)}</h3><p>Near ${esc(nearestPlace(c.pos))} — drag the pin to move it.</p>
       <div class="actions"><button class="btn small" data-rename="${esc(c.id)}">Rename</button>
       <button class="btn small" data-del-custom="${esc(c.id)}">Delete</button></div></div>`;
   }
@@ -510,7 +507,7 @@
   function customListHtml() {
     if (!state.custom.length) return `<p class="no-results" style="padding:10px">Use <b>+ My pin</b> to drop your own markers.</p>`;
     return state.custom.map((c) => `<button class="row" data-focus="${esc(c.id)}" data-search="${esc(norm(c.name))}" style="--c:${KIND.custom.color}">
-      <span class="ico">${ICON.custom}</span><span class="txt"><span class="ttl">${esc(c.name)}</span><span class="sub">x ${c.pos[0]} · y ${c.pos[1]}</span></span></button>`).join("");
+      <span class="ico">${ICON.custom}</span><span class="txt"><span class="ttl">${esc(c.name)}</span><span class="sub">Near ${esc(nearestPlace(c.pos))}</span></span></button>`).join("");
   }
 
   function updateCounts(setId) {
@@ -556,14 +553,18 @@
   // Search matches places, set names, and individual items (card names, areas, hints). Sets that only match
   // through some of their items open up and list just those items.
   const searchOpened = new Set();
+  // Every word of the query must appear somewhere, in any order ("little hardin lighthouse" finds
+  // "Little Hardin Island Lighthouse"); words also match from their start inside longer ones.
+  const qWords = (q) => q.split(/\s+/).filter(Boolean);
+  const matchAll = (text, words) => words.every((w) => text.includes(w));
   function applySearch() {
-    const q = norm(searchEl.value.trim());
+    const q = norm(searchEl.value.trim()), words = qWords(q);
     const itemHits = new Map(); // setId -> matching item numbers (when the set name itself doesn't match)
     for (const s of SETS) {
-      const setHit = !q || norm(s.name + " " + s.group).includes(q);
+      const setText = norm(s.name + " " + s.group), setHit = !q || matchAll(setText, words);
       const hits = [];
       for (let n = 1; n <= s.count; n++) {
-        const hit = setHit || itemText(s, n).includes(q);
+        const hit = setHit || matchAll(setText + " " + itemText(s, n), words);
         if (hit && !setHit) hits.push(n);
         markers.get(itemKey(s.id, n))?.setOpacity(hit ? 1 : 0.25);
       }
@@ -573,7 +574,7 @@
     for (const sec of $$(".section", listEl)) {
       let secAny = false;
       for (const el of $$("[data-search]", sec)) {
-        const hit = !q || el.dataset.search.includes(q) || itemHits.has(el.dataset.set);
+        const hit = !q || matchAll(el.dataset.search, words) || itemHits.has(el.dataset.set);
         el.hidden = !hit; if (hit) secAny = true;
       }
       sec.hidden = !!q && !secAny;
@@ -849,7 +850,7 @@
       (vf.group === "All" || v.group === vf.group) &&
       (!vf.brand || v.brand === vf.brand) &&
       (!vf.garage || state.owned.includes(v.id)) &&
-      (!q || norm(`${v.name} ${v.brand} ${v.cls} ${v.group}`).includes(q) && (!v.standout || isRevealed(v) || norm(`${v.cls} ${v.group}`).includes(q))));
+      (!q || matchAll(norm(`${v.name} ${v.brand} ${v.cls} ${v.group}`), qWords(q)) && (!v.standout || isRevealed(v) || matchAll(norm(`${v.cls} ${v.group}`), qWords(q)))));
     const key = { name: (v) => sortName(v.name), brand: (v) => (v.brand || "~") + sortName(v.name), cls: (v) => v.cls + sortName(v.name) }[vf.sort];
     list.sort((a, b) => key(a).localeCompare(key(b)));
 
@@ -869,7 +870,7 @@
       html += `<div class="veh-group-title"><h2>${g === "Standout" ? "★ " : ""}${esc(g)}</h2><span>${items.length}</span></div>
         <div class="veh-grid-inner">${items.map(vehicleCard).join("")}</div>`;
     }
-    const hiddenStandouts = q && !state.reveal ? V.filter((v) => v.standout && !revealed.has(v.id) && !list.includes(v) && norm(`${v.name} ${v.brand}`).includes(q) && (vf.group === "All" || vf.group === "Standout")).length : 0;
+    const hiddenStandouts = q && !state.reveal ? V.filter((v) => v.standout && !revealed.has(v.id) && !list.includes(v) && matchAll(norm(`${v.name} ${v.brand}`), qWords(q)) && (vf.group === "All" || vf.group === "Standout")).length : 0;
     if (hiddenStandouts) html += `<div class="standout-banner"><div><strong>★ ${hiddenStandouts} hidden standout${hiddenStandouts > 1 ? "s" : ""} also match${hiddenStandouts > 1 ? "" : "es"}</strong>
       <span>Reveal standouts to see ${hiddenStandouts > 1 ? "them" : "it"}.</span></div><div class="sb-actions"><button class="btn small primary" data-reveal-all>Reveal all</button></div></div>`;
     $("#veh-grid").innerHTML = html;
