@@ -11,6 +11,7 @@ window.MAP_INFO = {
   image: "assets/leonida-map.jpg",
   width: 1460,
   height: 2000,
+  crop: [48.41, 48.44, 1411.59, 1952.08], // where the border-less image sits on the grid
   credit: "Map © Rockstar Games — official “Visit Leonida” map",
 };
 

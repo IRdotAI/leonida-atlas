@@ -201,7 +201,7 @@ select {
 
 /* ---------- Map ---------- */
 .map-wrap { position: absolute; inset: 0 0 0 var(--side-w); }
-#map { position: absolute; inset: 0; background: #14597a; }
+#map { position: absolute; inset: 0; background: #01aac9; }
 #map.z-far .dot-neighbourhoods, #map.z-far .dot-places { display: none; }
 /* collectible pins shrink to small dots when zoomed out, so they don't bury the map */
 #map.z-far .pin .shape { transform: translate(7px, 14px) rotate(-45deg) scale(.45); }
@@ -217,7 +217,7 @@ select {
 .pop .src { font-size: 11px; color: var(--dim); margin-top: -4px; }
 .leaflet-control-attribution.leaflet-control { background: rgba(11,15,29,.75); color: var(--muted); font-size: 10px; padding: 2px 8px; border-radius: 6px 6px 0 0; margin: 0 0 0 12px !important; }
 .item .lbl { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.leaflet-container { font-family: var(--font); background: #14597a; }
+.leaflet-container { font-family: var(--font); background: #01aac9; }
 .map-wrap.pinning #map, .map-wrap.pinning .leaflet-interactive { cursor: crosshair !important; }
 .map-wrap.pinning .leaflet-marker-pane, .map-wrap.pinning .leaflet-popup-pane { pointer-events: none; }
 .map-wrap.pinning .leaflet-marker-pane * { pointer-events: none !important; }

@@ -26,7 +26,7 @@ node tools/serve.mjs   # then open http://localhost:5173
 | `data/places.js` | Map image and size (`MAP_INFO`), plus regions, counties, neighbourhoods and places as `[x, y]` on a 1460×2000 grid. |
 | `data/collectibles.js` | Collectible sets. Add spots as `spots: { n: { pos, area, acc, name, hint, src } }`. |
 | `data/vehicles.js` | One vehicle per line: `Name \| Brand \| Class`. |
-| `assets/leonida-map.jpg` | The base map. Any copy of the official map with the same framing works, and a higher-res copy needs no coordinate changes. |
+| `assets/leonida-map.jpg` | The base map, with its white border cropped off. `MAP_INFO.crop` says where it sits on the 1460×2000 grid, so a higher-res copy cropped the same way needs no coordinate changes. |
 
 When you hover over the map, the bottom-left corner shows `x · y` coordinates, so you can read off positions. Run `node tools/check-data.mjs` to validate your edits.
 

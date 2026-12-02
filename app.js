@@ -102,11 +102,12 @@
 
   // ---------------------------------------------------------------- map
   const map = L.map("map", {
-    crs: L.CRS.Simple, minZoom: -3, maxZoom: 1.5, zoomSnap: 0.25, zoomDelta: 0.5, wheelPxPerZoomLevel: 90,
+    crs: L.CRS.Simple, minZoom: -3, maxZoom: 2, zoomSnap: 0.25, zoomDelta: 0.5, wheelPxPerZoomLevel: 90,
     attributionControl: false, zoomControl: false, maxBoundsViscosity: 0.8,
   });
   const bounds = L.latLngBounds(ll([0, MAP_H]), ll([MAP_W, 0]));
-  L.imageOverlay(MAP.image, bounds, { className: "base-map" }).addTo(map);
+  const [cx0, cy0, cx1, cy1] = MAP.crop || [0, 0, MAP_W, MAP_H];
+  L.imageOverlay(MAP.image, L.latLngBounds(ll([cx0, cy1]), ll([cx1, cy0])), { className: "base-map" }).addTo(map);
   L.control.attribution({ position: "bottomleft", prefix: false }).addAttribution(esc(MAP.credit)).addTo(map);
   map.setMaxBounds(bounds.pad(0.15));
   map.fitBounds(bounds, { padding: [10, 10] });
