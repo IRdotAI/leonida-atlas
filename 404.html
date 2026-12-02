@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Not found · Leonida Atlas</title>
+  <script>
+    // GitHub Pages project sites live at /<repo>/, user sites at /. Send stray paths back to the site root.
+    (function () {
+      // A second miss (e.g. on a username.github.io user site) falls back to "/" so this can never loop.
+      if (/[?&]from404\b/.test(location.search)) { location.replace("/"); return; }
+      var parts = location.pathname.split("/").filter(Boolean);
+      var base = location.hostname.endsWith("github.io") && parts.length ? "/" + parts[0] + "/" : "/";
+      location.replace(base + (base === "/" ? "" : "?from404"));
+    })();
+  </script>
+  <style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b0f1d;color:#eef1fb;font:16px system-ui,sans-serif}a{color:#ff4f8b}</style>
+</head>
+<body><p>Page not found. <a href="/">Back to the map</a></p></body>
+</html>

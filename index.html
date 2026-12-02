@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Leonida Atlas — Spoiler-free GTA VI Map & Vehicles</title>
+  <meta name="description" content="A spoiler-free interactive map of Leonida for GTA VI: regions, places, collectible trackers (Vice City Flamingos and more) and every vehicle — with progress saved in your browser." />
+  <meta name="theme-color" content="#0b0f1d" />
+  <meta property="og:title" content="Leonida Atlas — Spoiler-free GTA VI Map" />
+  <meta property="og:description" content="Regions, places, collectible trackers and every vehicle. No story spoilers." />
+  <meta property="og:type" content="website" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23ff4f8b'/%3E%3Cstop offset='1' stop-color='%23ff9f45'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='%230b0f1d'/%3E%3Cpath d='M32 10c-9 0-16 7-16 16 0 12 16 28 16 28s16-16 16-28c0-9-7-16-16-16z' fill='url(%23g)'/%3E%3Ccircle cx='32' cy='26' r='6' fill='%230b0f1d'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="topbar">
+    <a class="brand" href="#/map" aria-label="Leonida Atlas home">
+      <svg class="brand-mark" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="bm" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff4f8b"/><stop offset="1" stop-color="#ff9f45"/></linearGradient></defs><path d="M32 6c-10 0-18 8-18 18 0 13.5 18 34 18 34s18-20.5 18-34c0-10-8-18-18-18z" fill="url(#bm)"/><circle cx="32" cy="24" r="7" fill="#0b0f1d"/></svg>
+      <span class="brand-text"><strong>Leonida</strong> Atlas</span>
+    </a>
+    <nav class="tabs" aria-label="Views">
+      <a href="#/map" class="tab" data-view="map">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zm0 2.2 6 2v11.6l-6-2V6.2z"/></svg>Map</a>
+      <a href="#/vehicles" class="tab" data-view="vehicles">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 11l1.6-4.2A2 2 0 0 1 8.5 5.5h7a2 2 0 0 1 1.9 1.3L19 11a2 2 0 0 1 2 2v4h-2a2 2 0 1 1-4 0H9a2 2 0 1 1-4 0H3v-4a2 2 0 0 1 2-2zm2.2 0h9.6l-1.2-3.5H8.4L7.2 11z"/></svg>Vehicles</a>
+    </nav>
+    <div class="top-actions">
+      <span class="badge-safe" title="This site contains no story, mission or character spoilers">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5l-8-3zm-1 14-4-4 1.4-1.4L11 13.2l4.6-4.6L17 10l-6 6z"/></svg>
+        <span>Spoiler-free</span>
+      </span>
+      <button class="icon-btn" id="about-btn" aria-label="About this map" title="About">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- ============ MAP VIEW ============ -->
+    <section id="view-map" class="view" aria-label="Interactive map">
+      <aside id="sidebar" class="sidebar" aria-label="Locations and collectibles">
+        <button class="sheet-handle" id="sheet-handle" aria-label="Expand list" aria-expanded="false"><span></span></button>
+        <div class="side-head">
+          <label class="search">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4a6 6 0 1 0 3.7 10.7l4.8 4.8 1.4-1.4-4.8-4.8A6 6 0 0 0 10 4zm0 2a4 4 0 1 1 0 8 4 4 0 0 1 0-8z"/></svg>
+            <input id="map-search" type="search" placeholder="Search places & collectibles…  ( / )" autocomplete="off" aria-label="Search places and collectibles" />
+          </label>
+          <div class="progress-card" id="progress-card">
+            <div class="progress-top"><span>Collectibles found</span><strong id="progress-text">0 / 0</strong></div>
+            <div class="bar"><i id="progress-bar"></i></div>
+          </div>
+          <div class="btn-row">
+            <button class="btn ghost" id="show-all">Show all</button>
+            <button class="btn ghost" id="hide-all">Hide all</button>
+            <button class="btn ghost" id="add-pin" title="Drop your own marker on the map">+ My pin</button>
+          </div>
+        </div>
+        <div class="side-scroll" id="layer-list"></div>
+        <div class="side-foot">
+          <button class="link-btn" id="export-btn">Export progress</button>
+          <button class="link-btn" id="import-btn">Import</button>
+          <button class="link-btn danger" id="reset-btn">Reset</button>
+          <input type="file" id="import-file" accept="application/json" hidden />
+        </div>
+      </aside>
+
+      <div class="map-wrap">
+        <div id="map" role="application" aria-label="Map of Leonida"></div>
+        <div class="map-overlay top-right">
+          <label class="region-jump">
+            <span class="sr-only">Jump to region</span>
+            <select id="region-jump"><option value="">Jump to region…</option></select>
+          </label>
+        </div>
+        <div class="map-overlay bottom-left coords" id="coords" aria-hidden="true">x — · y —</div>
+        <div class="pin-banner" id="pin-banner" hidden>
+          <span id="pin-banner-text">Tap the map to place your pin</span>
+          <button class="btn small" id="pin-cancel">Cancel</button>
+        </div>
+        <button class="fab" id="fab-list" aria-controls="sidebar" aria-expanded="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h16v2H4z"/></svg><span>List</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- ============ VEHICLES VIEW ============ -->
+    <section id="view-vehicles" class="view" aria-label="Vehicle catalogue" hidden>
+      <div class="veh-head">
+        <div class="veh-title">
+          <h1>Vehicles of Leonida</h1>
+          <p id="veh-summary">—</p>
+        </div>
+        <div class="veh-controls">
+          <label class="search grow">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4a6 6 0 1 0 3.7 10.7l4.8 4.8 1.4-1.4-4.8-4.8A6 6 0 0 0 10 4zm0 2a4 4 0 1 1 0 8 4 4 0 0 1 0-8z"/></svg>
+            <input id="veh-search" type="search" placeholder="Search name, brand or class…  ( / )" autocomplete="off" aria-label="Search vehicles" />
+          </label>
+          <select id="veh-brand" aria-label="Filter by brand"><option value="">All brands</option></select>
+          <select id="veh-sort" aria-label="Sort vehicles">
+            <option value="name">Sort: A–Z</option>
+            <option value="brand">Sort: Brand</option>
+            <option value="cls">Sort: Class</option>
+          </select>
+          <button class="toggle" id="veh-garage" aria-pressed="false" title="Show only vehicles you've marked as in your garage">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 9v12h20V9L12 3zm6 16H6v-7h12v7z"/></svg>My garage
+          </button>
+          <button class="toggle" id="veh-reveal" aria-pressed="false" title="Standout vehicles are hidden by default in case you want to discover them yourself">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5C7 5 2.7 8.1 1 12c1.7 3.9 6 7 11 7s9.3-3.1 11-7c-1.7-3.9-6-7-11-7zm0 11a4 4 0 1 1 0-8 4 4 0 0 1 0 8z"/></svg>Reveal standouts
+          </button>
+        </div>
+        <div class="chips" id="veh-chips" role="group" aria-label="Vehicle categories"></div>
+      </div>
+      <div class="veh-body">
+        <div id="veh-grid" class="veh-grid"></div>
+        <p class="empty" id="veh-empty" hidden>No vehicles match those filters.</p>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="about" class="modal" aria-labelledby="about-title">
+    <form method="dialog" class="modal-inner">
+      <header>
+        <h2 id="about-title">About Leonida Atlas</h2>
+        <button class="icon-btn" value="close" aria-label="Close">✕</button>
+      </header>
+      <div class="modal-body">
+        <p>A fan-made, <strong>spoiler-free</strong> companion for exploring the State of Leonida. You'll find regions, places, collectible checklists and a full vehicle catalogue — and nothing about the story, missions or characters.</p>
+        <h3>How to use it</h3>
+        <ul>
+          <li>Tap any entry in the list to fly to it on the map.</li>
+          <li>Tick off collectibles as you find them. When an item doesn't have a verified spot yet, tap <b>Pin</b> and then tap the map to mark where you found it.</li>
+          <li>Progress, pins and your garage are stored only in this browser. Use <b>Export</b> to back them up.</li>
+          <li>Keyboard: <kbd>/</kbd> search · <kbd>M</kbd> map · <kbd>V</kbd> vehicles · <kbd>Esc</kbd> cancel.</li>
+        </ul>
+        <h3>About the data</h3>
+        <ul>
+          <li>The map is an original illustration and is <em>not to scale</em>. The six regions are official; districts and points of interest are marked <span class="tag seen">seen</span> (shown in trailers) or <span class="tag approx">approx</span> (general area).</li>
+          <li>Collectible set names and counts follow community tracking and may change with game updates.</li>
+          <li>Vehicle list compiled from the community catalogue at mygta.gg. The sidebar-and-map layout is inspired by gtaweb.eu.</li>
+        </ul>
+        <p class="fine">Not affiliated with or endorsed by Rockstar Games or Take-Two Interactive. Grand Theft Auto and related names are trademarks of their respective owners.</p>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+  <script src="data/places.js"></script>
+  <script src="data/collectibles.js"></script>
+  <script src="data/vehicles.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
