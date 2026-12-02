@@ -650,14 +650,23 @@
   // Area-level pins become small badges laid out in a tidy grid *under* the area's label (8 per row),
   // never above or on it. The app collapses each grid into one count bubble when zoomed out.
   const groups = new Map(); // "x,y" -> { anchor, gap, spots: [] }
+  // Exact in-game positions (data/exact-spots.js, from gta6map.io) win over guide-area estimates.
+  const EX = window.EXACT_SPOTS || { sets: {}, added: {} };
+  const EXACT_SRC = { posSrc: "gta6map.io", posUrl: "https://gta6map.io/" };
   for (const g of window.COLLECTIBLE_GROUPS) for (const s of g.sets) {
     s.spots = {};
+    const exact = EX.sets[s.id] || {};
+    for (const [n, name, area, pos] of EX.added[s.id] || []) {
+      // items the guide hasn't published yet but whose exact spot is known
+      s.spots[n] = { area, name, hint: "", pos, acc: "exact", ...EXACT_SRC, src: "", url: "" };
+    }
     if (!s.list) continue;
     for (const line of s.list.trim().split("\n")) {
       const [n, name, areaRaw, hint = ""] = line.split("|").map((x) => x.trim());
       const [area, at] = areaRaw.split("@");
       const spot = { area, name, hint: hint || (s.photoOnly ? "The guide shows a photo only — look around this neighbourhood." : ""), src: s.src, url: s.url };
-      if (at) { spot.pos = at.split(",").map(Number); spot.acc = "feature"; }
+      if (exact[+n]) { spot.pos = exact[+n]; spot.acc = "exact"; Object.assign(spot, EXACT_SRC); }
+      else if (at) { spot.pos = at.split(",").map(Number); spot.acc = "feature"; }
       else {
         const r = resolve(area);
         if (!r) { window.COLLECTIBLE_UNRESOLVED.push(`${s.id} #${n}: ${area}`); continue; }

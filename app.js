@@ -120,9 +120,14 @@
   const mapReady = () => mapWrap.classList.remove("loading");
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   // decode() can stall in background tabs, so never wait on it for more than a moment after "load"
-  baseLayer.once("load", () => { const img = baseLayer.getElement(); Promise.race([(img?.decode ? img.decode() : Promise.resolve()).catch(() => {}), wait(1500)]).then(mapReady); });
-  setTimeout(mapReady, 15000); // last-resort fallback on very slow connections
-  baseLayer.once("error", () => { mapReady(); toast("The map image didn't load — check your connection and reload.", 6000); });
+  // A 100 KB preview of the same map shows first (it's preloaded in the HTML), so the map and pins appear
+  // within a moment even on a cold, slow connection; the full-resolution image replaces it once decoded.
+  const previewLayer = L.imageOverlay(MAP.preview || MAP.image, baseLayer.getBounds(), { className: "base-map preview" }).addTo(map);
+  previewLayer.once("load", mapReady);
+  previewLayer.once("error", mapReady);
+  baseLayer.once("load", () => { const img = baseLayer.getElement(); Promise.race([(img?.decode ? img.decode() : Promise.resolve()).catch(() => {}), wait(1500)]).then(() => { mapReady(); map.removeLayer(previewLayer); }); });
+  setTimeout(mapReady, 6000); // last-resort fallback on very slow connections
+  baseLayer.once("error", () => { mapReady(); toast("The full-detail map didn't load — showing the preview. Reload to try again.", 6000); });
   baseLayer.addTo(map);
   L.control.attribution({ position: "bottomleft", prefix: false }).addAttribution(esc(MAP.credit)).addTo(map);
   map.setMaxBounds(bounds.pad(0.15));
@@ -161,6 +166,10 @@
   function badgeIcon(color, n, extra = "") {
     return L.divIcon({ className: `pin badge ${extra}`, html: `<b style="--c:${color}">${n}</b>`, iconSize: [18, 18], iconAnchor: [9, 0], popupAnchor: [0, -2] });
   }
+  // Exact / on-feature spots: a small dot centred on the spot itself (much less of the printed map hidden than a tall pin).
+  function spotIcon(color, n, extra = "") {
+    return L.divIcon({ className: `pin badge spot ${extra}`, html: `<b style="--c:${color}">${n}</b>`, iconSize: [18, 18], iconAnchor: [9, 9], popupAnchor: [0, -8] });
+  }
   const POPUP_OPTS = { autoPanPaddingTopLeft: [20, 90], autoPanPaddingBottomRight: [20, 40], maxWidth: 300 };
 
   function placePopup(p) {
@@ -189,6 +198,7 @@
 
   // collectible markers
   const ACC = {
+    exact: ["exact", "exact spot", "Placed from the in-game coordinates published by gta6map.io — the pin marks the actual spot."],
     feature: ["seen", "on map feature", "Pinned on the feature printed on the official map that the guide names."],
     area: ["seen", "in this area", "Pinned in the town or neighbourhood the guide names — the hint gives the exact spot."],
     approx: ["approx", "approximate", "This place isn't printed on the official map, so the pin is our best estimate."],
@@ -202,7 +212,7 @@
       <h3>#${n}${d?.name ? " · " + esc(d.name) : ""}</h3>
       ${d ? `<p class="where"><b>${esc(d.area)}</b>${d.hint ? " — " + esc(d.hint) : ""}</p>` : ""}
       <p class="state">${found ? "✓ Marked as found." : "Not found yet."}${user ? " Drag the pin to adjust it." : ""}</p>
-      ${d?.src ? `<p class="src">Source: <a href="${esc(d.url)}" target="_blank" rel="noopener noreferrer">${esc(d.src)} guide ↗</a></p>` : ""}
+      ${d && (d.src || d.posSrc) ? `<p class="src">${d.posSrc ? `Spot: <a href="${esc(d.posUrl)}" target="_blank" rel="noopener noreferrer">${esc(d.posSrc)} ↗</a>` : ""}${d.posSrc && d.src ? " · " : ""}${d.src ? `${d.posSrc ? "Hint" : "Source"}: <a href="${esc(d.url)}" target="_blank" rel="noopener noreferrer">${esc(d.src)} guide ↗</a>` : ""}</p>` : ""}
       <div class="actions">
         <button class="btn small ${found ? "" : "primary"}" data-toggle-found="${itemKey(setId, n)}">${found ? "Mark not found" : "Mark found"}</button>
         ${user ? `<button class="btn small" data-unpin="${itemKey(setId, n)}">Remove pin</button>` : ""}
@@ -210,16 +220,17 @@
   }
   function addCollectibleMarker(setId, n) {
     const key = itemKey(setId, n), pos = spotOf(setId, n);
-    const old = markers.get(key);
+    const old = markers.get(key), wasOpen = !!old?.isPopupOpen();
     if (old) { layerOf(setId).removeLayer(old); markers.delete(key); }
     if (!pos) return;
     const s = setById.get(setId), user = isUserPin(setId, n);
     const d = dataSpot(setId, n);
     const m = L.marker(d?.cluster && !user && gridPos.get(key) || ll(pos), {
-      icon: (d?.cluster && !user ? badgeIcon : pinIcon)(s.color, n, isFound(setId, n) ? "found" : ""), title: `${s.name} #${n}${d?.name ? " · " + d.name : ""}${d?.area ? " — " + d.area : ""}`, draggable: user, riseOnHover: true,
+      icon: (user || !d ? pinIcon : d.cluster ? badgeIcon : spotIcon)(s.color, n, isFound(setId, n) ? "found" : ""), title: `${s.name} #${n}${d?.name ? " · " + d.name : ""}${d?.area ? " — " + d.area : ""}`, draggable: user, riseOnHover: true,
     }).bindPopup(() => collectiblePopup(setId, n), POPUP_OPTS);
     if (user) m.on("dragend", () => { state.pins[key] = xy(m.getLatLng()); save(); toast("Pin moved"); });
     m.addTo(layerOf(setId)); markers.set(key, m);
+    if (wasOpen && map.hasLayer(layerOf(setId))) setTimeout(() => m.openPopup(), 0); // keep the popup open after "Mark found"
   }
   for (const s of SETS) for (let n = 1; n <= s.count; n++) addCollectibleMarker(s.id, n);
 
@@ -351,6 +362,19 @@
   map.on("zoomend", syncZoomClass);
   syncZoomClass();
 
+  // Switch to the map view (if needed) and run fn once the map is visible and has a real size.
+  function whenMapShown(fn) {
+    map.closePopup();
+    if (location.hash !== "#/map" && !location.hash.startsWith("#/map/")) location.hash = "#/map";
+    const t0 = Date.now();
+    const tick = () => {
+      const el = map.getContainer();
+      if ((!$("#view-map").hidden && el.clientWidth > 0 && el.clientHeight > 0) || Date.now() - t0 > 2000) { map.invalidateSize({ pan: false }); fn(); }
+      else requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+
   // fly-to
   let pendingMove = null;
   // Regions/counties fly to their own framing zoom (in or out); everything else zooms in to at least `zoom`.
@@ -372,6 +396,7 @@
     const openIt = () => {
       const mk = markers.get(id); if (!mk) return;
       if (mapWrap.classList.contains("loading")) { setTimeout(openIt, 150); return; }
+      if (map._popup && map._popup !== mk.getPopup()) map.closePopup(); // never leave another marker's popup showing
       if (!mk.isPopupOpen()) mk.openPopup();
       const el = mk.getElement();
       if (el && el.classList.contains("pin")) { el.classList.remove("pulse"); void el.offsetWidth; el.classList.add("pulse"); }
@@ -380,7 +405,7 @@
       if (pendingMove !== run) return;
       pendingMove = null;
       openIt();
-      setTimeout(() => { if (!pendingMove && markers.get(id) && !markers.get(id).isPopupOpen() && !map.getContainer().querySelector(".leaflet-popup")) openIt(); }, 350);
+      setTimeout(() => { if (!pendingMove && markers.get(id) && !markers.get(id).isPopupOpen()) openIt(); }, 350);
     };
     const here = map.latLngToContainerPoint(target).distanceTo(map.getSize().divideBy(2)) < 4 && Math.abs(map.getZoom() - z) < 0.01;
     if (here) run();
@@ -893,7 +918,7 @@
     const own = e.target.closest("[data-vd-own]");
     if (own) { toggleOwned(own.dataset.vdOwn); openVehicle(own.dataset.vdOwn); renderVehicles(); return; }
     const mapBtn = e.target.closest("[data-vd-map]");
-    if (mapBtn) { const v = vById.get(mapBtn.dataset.vdMap); vdlg.close(); location.hash = "#/map"; setTimeout(() => focusMarker(standoutKey(v), 0.75), 250); }
+    if (mapBtn) { const v = vById.get(mapBtn.dataset.vdMap); vdlg.close(); whenMapShown(() => focusMarker(standoutKey(v), 0.75)); }
   });
 
   function toggleOwned(id) {
@@ -925,7 +950,7 @@
   revealBtn.addEventListener("click", () => setReveal(!state.reveal));
   $("#veh-grid").addEventListener("click", (e) => {
     if (e.target.closest("[data-reveal-all]")) return setReveal(true);
-    if (e.target.closest("[data-standout-map]")) { location.hash = "#/map"; setVisible("standouts", true); setTimeout(() => { map.invalidateSize({ pan: false }); map.closePopup(); map.flyToBounds(L.latLngBounds(STANDOUTS.filter((v) => VINFO[v.name].spot).map((v) => ll(VINFO[v.name].spot.pos))).pad(0.15), { duration: 0.8 }); }, 250); return; }
+    if (e.target.closest("[data-standout-map]")) { setVisible("standouts", true); whenMapShown(() => { map.flyToBounds(L.latLngBounds(STANDOUTS.filter((v) => VINFO[v.name].spot).map((v) => ll(VINFO[v.name].spot.pos))).pad(0.15), { duration: 0.8 }); }); return; }
     const gj = e.target.closest("[data-group-jump]");
     if (gj) { location.hash = `#/vehicles/${encodeURIComponent(gj.dataset.groupJump)}`; return; }
     const r = e.target.closest("[data-reveal]");
@@ -949,6 +974,7 @@
     const v = view === "vehicles" ? "vehicles" : "map";
     if (v !== current) {
       current = v;
+      if (v !== "map") map.closePopup();
       $("#view-map").hidden = v !== "map";
       $("#view-vehicles").hidden = v !== "vehicles";
       $$(".tab").forEach((t) => { const on = t.dataset.view === v; t.classList.toggle("active", on); on ? t.setAttribute("aria-current", "page") : t.removeAttribute("aria-current"); });

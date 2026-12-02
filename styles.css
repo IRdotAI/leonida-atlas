@@ -503,7 +503,10 @@ kbd { font: 600 11px ui-monospace, monospace; padding: 2px 6px; border-radius: 5
 .pin.badge.found b { filter: grayscale(.7) brightness(.7); border-color: var(--teal); }
 .pin.badge:hover b, .pin.badge:focus-visible b { transform: scale(1.25); }
 .pin.badge.pulse b { animation: pulse 1.2s ease-out 2; }
-#map:not(.z-near) .pin.badge { display: none; }
+#map:not(.z-near) .pin.badge:not(.spot) { display: none; }
+/* exact-spot dots shrink to plain coloured dots when zoomed out */
+#map.z-mid .pin.badge.spot b { transform: scale(.7); }
+#map.z-far .pin.badge.spot b { transform: scale(.45); color: transparent; text-shadow: none; border-width: 3px; }
 #map.z-near .cluster { display: none; }
 .cluster { width: 0; height: 0; }
 .cluster span {
@@ -517,3 +520,6 @@ kbd { font: 600 11px ui-monospace, monospace; padding: 2px 6px; border-radius: 5
 .cluster:hover span { border-color: #fff; }
 #map.z-far .cluster span { transform: translateX(-50%) scale(.8); transform-origin: 50% 0; }
 #map.z-far .cluster i:not(:first-child), #map.z-mid .cluster i:nth-child(n+3) { display: none; }
+.tag.exact { background: rgba(45, 226, 160, 0.16); color: #5ff0b8; }
+.side-loading { display: flex; align-items: center; gap: 10px; padding: 18px 16px; color: var(--muted); font-size: 13px; margin: 0; }
+.side-loading .spinner { width: 16px; height: 16px; border-width: 2px; border-color: rgba(255,255,255,.15); border-top-color: var(--text); }
