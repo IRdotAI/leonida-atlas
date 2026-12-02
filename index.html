@@ -72,6 +72,7 @@
 
       <div class="map-wrap">
         <div id="map" role="application" aria-label="Map of Leonida"></div>
+        <div class="map-loading" aria-live="polite"><span class="spinner" aria-hidden="true"></span><span>Loading the official map…</span></div>
         <div class="map-overlay top-right">
           <label class="region-jump">
             <span class="sr-only">Jump to region</span>
@@ -140,14 +141,22 @@
         </ul>
         <h3>About the data</h3>
         <ul>
-          <li>The base map is Rockstar's official “Visit Leonida” map (© Rockstar Games), and every place name comes from it.</li>
-          <li>Vice City Flamingos pins sit in the neighbourhood each card is in, with a description of the exact spot. Guides publish descriptions, not coordinates. Hints come from PowerPyx and were cross-checked with LeonidaInfo. Other sets don't have spots yet, but you can pin items yourself as you find them.</li>
-          <li>Collectible set names and counts follow community tracking and may change with game updates.</li>
-          <li>Vehicle list compiled from the community catalogue at mygta.gg. The sidebar-and-map layout is inspired by gtaweb.eu.</li>
+          <li><b>Map and places — official.</b> The base map is Rockstar's official promotional “Visit Leonida” map (© Rockstar Games). Every region, county, neighbourhood, town and landmark name in the sidebar is printed on it. It's a promotional illustration, so it isn't to scale with the game world.</li>
+          <li><b>Collectible locations — community guides.</b> Spots come from the PowerPyx GTA 6 guides (each popup links its guide), and the hints are rewritten in our own words. Guides publish written descriptions, not coordinates, so pins are labelled:
+            <i>on map feature</i> (pinned on a feature printed on the official map, e.g. Fleeca Field),
+            <i>in this area</i> (in the town or neighbourhood the guide names — the hint gives the exact spot) or
+            <i>approximate</i> (the place isn't printed on the official map). Where a guide still lists an item as unknown, there's no pin — tap <b>Pin</b> to mark it yourself.</li>
+          <li><b>Collectible counts</b> follow community tracking (PowerPyx) and may change with game updates.</li>
+          <li><b>Vehicles</b> — names and classes from the community catalogue at mygta.gg. Ratings, descriptions and where-to-find notes are from the mygta.gg vehicle pages, rewritten without story details. Street values come from op.gg where listed. Silhouettes show the vehicle type; there are no official photos.</li>
+          <li>The sidebar-and-map layout is inspired by gtaweb.eu.</li>
         </ul>
-        <p class="fine">Not affiliated with or endorsed by Rockstar Games or Take-Two Interactive. Grand Theft Auto and related names are trademarks of their respective owners.</p>
+        <p class="fine">Unofficial fan project, not affiliated with or endorsed by Rockstar Games or Take-Two Interactive. Grand Theft Auto and related names are trademarks of their respective owners.</p>
       </div>
     </form>
+  </dialog>
+
+  <dialog id="veh-dialog" class="modal veh-modal" aria-labelledby="vd-title">
+    <div class="modal-inner" id="veh-dialog-inner"></div>
   </dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
@@ -156,6 +165,7 @@
   <script src="data/places.js"></script>
   <script src="data/collectibles.js"></script>
   <script src="data/vehicles.js"></script>
+  <script src="data/vehicle-info.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

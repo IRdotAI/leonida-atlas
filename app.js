@@ -23,7 +23,7 @@
 
   // ---------------------------------------------------------------- storage (fails soft)
   const STORE_KEY = "leonida-atlas:v1";
-  const defaults = () => ({ found: {}, pins: {}, hidden: [], owned: [], custom: [], reveal: false });
+  const defaults = () => ({ found: {}, pins: {}, hidden: ["ahol-street-art"], owned: [], custom: [], reveal: false });
   let state = defaults();
   try {
     const raw = localStorage.getItem(STORE_KEY);
@@ -101,20 +101,38 @@
   const isUserPin = (setId, n) => !setById.get(setId).spots[n] && !!state.pins[itemKey(setId, n)];
 
   // ---------------------------------------------------------------- map
+  // maxZoom 1.25 ≈ the base image's native resolution (+25%), so the map never turns to mush when zoomed in.
   const map = L.map("map", {
-    crs: L.CRS.Simple, minZoom: -3, maxZoom: 2, zoomSnap: 0.25, zoomDelta: 0.5, wheelPxPerZoomLevel: 90,
+    crs: L.CRS.Simple, minZoom: -3, maxZoom: 1.25, zoomSnap: 0.25, zoomDelta: 0.5, wheelPxPerZoomLevel: 90,
     attributionControl: false, zoomControl: false, maxBoundsViscosity: 0.8,
   });
   const bounds = L.latLngBounds(ll([0, MAP_H]), ll([MAP_W, 0]));
   const [cx0, cy0, cx1, cy1] = MAP.crop || [0, 0, MAP_W, MAP_H];
-  L.imageOverlay(MAP.image, L.latLngBounds(ll([cx0, cy1]), ll([cx1, cy0])), { className: "base-map" }).addTo(map);
+  // Keep markers hidden behind a loading state until the (large) base image has actually decoded,
+  // so the first paint is never a half-drawn strip with pins floating in the sea.
+  const mapWrap = $(".map-wrap");
+  mapWrap.classList.add("loading");
+  const baseLayer = L.imageOverlay(MAP.image, L.latLngBounds(ll([cx0, cy1]), ll([cx1, cy0])), { className: "base-map" });
+  const mapReady = () => mapWrap.classList.remove("loading");
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  // decode() can stall in background tabs, so never wait on it for more than a moment after "load"
+  baseLayer.once("load", () => { const img = baseLayer.getElement(); Promise.race([(img?.decode ? img.decode() : Promise.resolve()).catch(() => {}), wait(1500)]).then(mapReady); });
+  setTimeout(mapReady, 15000); // last-resort fallback on very slow connections
+  baseLayer.once("error", () => { mapReady(); toast("The map image didn't load — check your connection and reload.", 6000); });
+  baseLayer.addTo(map);
   L.control.attribution({ position: "bottomleft", prefix: false }).addAttribution(esc(MAP.credit)).addTo(map);
   map.setMaxBounds(bounds.pad(0.15));
   map.fitBounds(bounds, { padding: [10, 10] });
   L.control.zoom({ position: "bottomright" }).addTo(map);
 
+  // Coordinates readout: shows the map centre until the pointer is over the map (touch devices: always the centre).
   const coordsEl = $("#coords");
-  map.on("mousemove", (e) => { const [x, y] = xy(e.latlng); coordsEl.textContent = `x ${x} · y ${y}`; });
+  let pointerOnMap = false;
+  const showCentre = () => { if (!pointerOnMap) { const [x, y] = xy(map.getCenter()); coordsEl.textContent = `centre x ${x} · y ${y}`; } };
+  map.on("mousemove", (e) => { pointerOnMap = true; const [x, y] = xy(e.latlng); coordsEl.textContent = `x ${x} · y ${y}`; });
+  map.getContainer().addEventListener("mouseleave", () => { pointerOnMap = false; showCentre(); });
+  map.on("move", showCentre);
+  showCentre();
 
   const layers = {}; // key -> L.LayerGroup
   const markers = new Map(); // id -> marker
@@ -126,12 +144,14 @@
       keyboard: true, title: p.name, riseOnHover: true,
     });
   }
+  // Pins are 26×32 with the tip at the bottom; popups open well above the head so the pin (and the spot it marks) stay visible.
   function pinIcon(color, glyph, extra = "") {
     return L.divIcon({
       className: `pin ${extra}`, html: `<div class="shape" style="--c:${color}"></div><div class="glyph">${glyph}</div>`,
-      iconSize: [34, 42], iconAnchor: [17, 40], popupAnchor: [0, -38],
+      iconSize: [26, 32], iconAnchor: [13, 31], popupAnchor: [0, -36], tooltipAnchor: [0, -30],
     });
   }
+  const POPUP_OPTS = { autoPanPaddingTopLeft: [20, 90], autoPanPaddingBottomRight: [20, 40], maxWidth: 300 };
 
   function placePopup(p) {
     const region = p.region ? regionById.get(p.region) : null;
@@ -142,26 +162,37 @@
       <div class="actions"><button class="btn small" data-copy="${p.id}">Copy link</button></div></div>`;
   }
 
-  const DOT = { regions: 18, counties: 14, neighbourhoods: 11, places: 11 };
+  // Place dots are small hollow rings, so the printed name underneath stays readable; their popups open
+  // ~2 label-heights above the dot instead of sitting on top of the name.
+  // Each dot hangs just *below* its printed label (DROP map units under the label's centre, plus a 2px gap),
+  // so it never sits on top of the letters it marks at any zoom.
+  const DOT = { regions: 14, counties: 12, neighbourhoods: 10, places: 10 };
+  const DROP = { regions: 14, counties: 14, neighbourhoods: 6, places: 6 };
   for (const kind of PLACE_KINDS) for (const p of P[kind]) {
     const size = DOT[kind];
-    const m = L.marker(ll(p.pos), {
-      icon: L.divIcon({ className: `dot dot-${kind}`, html: `<i style="--c:${KIND[kind].color}"></i>`, iconSize: [size, size], iconAnchor: [size / 2, size / 2], popupAnchor: [0, -size / 2] }),
+    const m = L.marker(ll([p.pos[0], p.pos[1] + DROP[kind]]), {
+      icon: L.divIcon({ className: `dot dot-${kind}`, html: `<i style="--c:${KIND[kind].color}"></i>`, iconSize: [size, size], iconAnchor: [size / 2, -2], popupAnchor: [0, kind === "regions" || kind === "counties" ? -24 : -14] }),
       title: p.name, riseOnHover: true, keyboard: true,
-    }).bindPopup(placePopup({ ...p, kind })).bindTooltip(esc(p.name), { direction: "top", offset: [0, -size / 2], className: "dot-tip" });
+    }).bindPopup(placePopup({ ...p, kind }), POPUP_OPTS).bindTooltip(esc(p.name), { direction: "bottom", offset: [0, size + 4], className: "dot-tip" });
     m.addTo(layerOf(kind)); markers.set(p.id, m);
   }
 
   // collectible markers
+  const ACC = {
+    feature: ["seen", "on map feature", "Pinned on the feature printed on the official map that the guide names."],
+    area: ["seen", "in this area", "Pinned in the town or neighbourhood the guide names — the hint gives the exact spot."],
+    approx: ["approx", "approximate", "This place isn't printed on the official map, so the pin is our best estimate."],
+  };
+  const accTagHtml = (acc) => { const [cls, label, tip] = ACC[acc] || ACC.area; return `<span class="tag ${cls}" title="${esc(tip)}">${label}</span>`; };
   function collectiblePopup(setId, n) {
     const s = setById.get(setId), found = isFound(setId, n), user = isUserPin(setId, n), d = dataSpot(setId, n);
-    const accTag = user ? '<span class="tag approx">your pin</span>' : d?.acc === "exact" ? '<span class="tag seen">exact spot</span>' : '<span class="tag seen">neighbourhood</span>';
+    const accTag = user ? '<span class="tag approx">your pin</span>' : accTagHtml(d?.acc);
     return `<div class="pop">
       <div class="meta"><span class="tag" style="background:color-mix(in srgb, ${s.color} 20%, transparent);color:${s.color}">${esc(s.name)}</span>${accTag}</div>
       <h3>#${n}${d?.name ? " · " + esc(d.name) : ""}</h3>
-      ${d ? `<p class="where"><b>${esc(d.area)}</b> — ${esc(d.hint)}</p>` : ""}
-      <p>${found ? "Marked as found." : "Not found yet."}${user ? " Drag the pin to adjust it." : ""}</p>
-      ${d?.src ? `<p class="src">Source: ${esc(d.src)}</p>` : ""}
+      ${d ? `<p class="where"><b>${esc(d.area)}</b>${d.hint ? " — " + esc(d.hint) : ""}</p>` : ""}
+      <p class="state">${found ? "✓ Marked as found." : "Not found yet."}${user ? " Drag the pin to adjust it." : ""}</p>
+      ${d?.src ? `<p class="src">Source: <a href="${esc(d.url)}" target="_blank" rel="noopener noreferrer">${esc(d.src)} guide ↗</a></p>` : ""}
       <div class="actions">
         <button class="btn small ${found ? "" : "primary"}" data-toggle-found="${itemKey(setId, n)}">${found ? "Mark not found" : "Mark found"}</button>
         ${user ? `<button class="btn small" data-unpin="${itemKey(setId, n)}">Remove pin</button>` : ""}
@@ -173,13 +204,43 @@
     if (old) { layerOf(setId).removeLayer(old); markers.delete(key); }
     if (!pos) return;
     const s = setById.get(setId), user = isUserPin(setId, n);
+    const d = dataSpot(setId, n);
     const m = L.marker(ll(pos), {
-      icon: pinIcon(s.color, n, isFound(setId, n) ? "found" : ""), title: `${s.name} #${n}`, draggable: user, riseOnHover: true,
-    }).bindPopup(() => collectiblePopup(setId, n));
+      icon: pinIcon(s.color, n, isFound(setId, n) ? "found" : ""), title: `${s.name} #${n}${d?.name ? " · " + d.name : ""}${d?.area ? " — " + d.area : ""}`, draggable: user, riseOnHover: true,
+    }).bindPopup(() => collectiblePopup(setId, n), POPUP_OPTS);
     if (user) m.on("dragend", () => { state.pins[key] = xy(m.getLatLng()); save(); toast("Pin moved"); });
     m.addTo(layerOf(setId)); markers.set(key, m);
   }
   for (const s of SETS) for (let n = 1; n <= s.count; n++) addCollectibleMarker(s.id, n);
+
+  // standout vehicle markers — names stay veiled until the player reveals standouts
+  const VINFO = window.VEHICLE_INFO;
+  const STANDOUTS = window.VEHICLES.filter((v) => v.standout);
+  const isRevealed = (v) => state.reveal || revealed.has(v.id);
+  const revealed = new Set();
+  const standoutIndex = (v) => STANDOUTS.indexOf(v) + 1;
+  const standoutTitle = (v) => (isRevealed(v) ? v.name : `Standout vehicle #${standoutIndex(v)}`);
+  function standoutPopup(v) {
+    const info = VINFO[v.name], sp = info.spot, shown = isRevealed(v), owned = state.owned.includes(v.id);
+    return `<div class="pop">
+      <div class="meta"><span class="tag" style="background:color-mix(in srgb, #ff9f45 20%, transparent);color:#ff9f45">★ Standout vehicle</span>${accTagHtml(sp.acc)}</div>
+      <h3>${esc(standoutTitle(v))}</h3>
+      ${shown ? `<p class="where"><b>${esc(sp.area)}</b> — ${esc(info.where)}</p><p>${esc(info.desc)}</p>`
+              : `<p class="where"><b>${esc(sp.area)}</b> — a one-off vehicle is parked around here.</p><p class="state">The name and exact spot are hidden so you can discover it yourself.</p>`}
+      <p class="src">Source: <a href="${esc(info.url)}" target="_blank" rel="noopener noreferrer">mygta.gg ↗</a></p>
+      <div class="actions">${shown ? `<button class="btn small" data-veh-open="${v.id}">Vehicle details</button><button class="btn small ${owned ? "" : "primary"}" data-own-pop="${v.id}">${owned ? "In my garage ✓" : "Add to garage"}</button>`
+                                    : `<button class="btn small primary" data-reveal-one="${v.id}">Reveal this one</button>`}</div></div>`;
+  }
+  const standoutKey = (v) => "standouts:" + v.id;
+  function addStandoutMarker(v) {
+    const sp = VINFO[v.name].spot; if (!sp) return;
+    const key = standoutKey(v), old = markers.get(key);
+    if (old) layerOf("standouts").removeLayer(old);
+    const m = L.marker(ll(sp.pos), { icon: pinIcon("#ff9f45", "★", "standout-pin" + (state.owned.includes(v.id) ? " found" : "")), title: `${standoutTitle(v)} — ${sp.area}`, riseOnHover: true })
+      .bindPopup(() => standoutPopup(v), POPUP_OPTS);
+    m.addTo(layerOf("standouts")); markers.set(key, m);
+  }
+  STANDOUTS.forEach(addStandoutMarker);
 
   // custom pins
   function customPopup(c) {
@@ -199,7 +260,7 @@
   state.custom.forEach(addCustomMarker);
 
   // visibility
-  const ALL_LAYER_KEYS = () => [...PLACE_KINDS, "custom", ...SETS.map((s) => s.id)];
+  const ALL_LAYER_KEYS = () => [...PLACE_KINDS, "custom", "standouts", ...SETS.map((s) => s.id)];
   function applyVisibility() {
     for (const key of ALL_LAYER_KEYS()) {
       const on = !state.hidden.includes(key);
@@ -225,18 +286,24 @@
   const syncZoomClass = () => {
     const z = map.getZoom();
     $("#map").classList.toggle("z-far", z < -1.1);
+    $("#map").classList.toggle("z-mid", z >= -1.1 && z < -0.25);
   };
   map.on("zoomend", syncZoomClass);
 
   // fly-to
   let pendingMove = null;
-  function focusMarker(id, zoom = 0.25) {
+  // Regions/counties fly to their own framing zoom (in or out); everything else zooms in to at least `zoom`.
+  const zoomFor = (id) => { const p = placeById.get(id); return p?.zoom ?? (p?.kind === "counties" ? -0.5 : p ? 0.5 : 0.75); };
+  function focusMarker(id, zoom = zoomFor(id)) {
     const m = markers.get(id);
     if (!m) return false;
+    map.invalidateSize({ pan: false }); // the map may have just been un-hidden (coming from the Vehicles view)
     const layerKey = id.includes(":") ? id.split(":")[0] : (placeById.get(id)?.kind || "custom");
     if (state.hidden.includes(layerKey)) setVisible(layerKey, true);
     const target = m.getLatLng();
-    const z = Math.max(map.getZoom(), zoom);
+    const framed = ["regions", "counties"].includes(placeById.get(id)?.kind);
+    const z = framed ? zoom : Math.max(map.getZoom(), zoom);
+    map.closePopup();
     if (isMobile()) closeSheet();
     if (pendingMove) map.off("moveend", pendingMove);
     pendingMove = () => {
@@ -245,8 +312,14 @@
       const el = m.getElement();
       if (el && el.classList.contains("pin")) { el.classList.remove("pulse"); void el.offsetWidth; el.classList.add("pulse"); }
     };
-    map.once("moveend", pendingMove);
-    map.flyTo(target, z, { duration: 0.8 });
+    const here = map.latLngToContainerPoint(target).distanceTo(map.getSize().divideBy(2)) < 4 && Math.abs(map.getZoom() - z) < 0.01;
+    if (here) { pendingMove(); }
+    else {
+      const run = pendingMove;
+      map.once("moveend", run);
+      map.flyTo(target, z, { duration: 0.8 });
+      setTimeout(() => { if (pendingMove === run) { map.off("moveend", run); run(); } }, 1600); // safety net if no moveend fires
+    }
     if (placeById.has(id)) history.replaceState(null, "", "#/map/" + encodeURIComponent(id));
     $$(".row.active").forEach((r) => r.classList.remove("active"));
     $$(`[data-focus="${CSS.escape(id)}"]`).forEach((r) => r.classList.add("active"));
@@ -270,13 +343,20 @@
   }
   function foundCount(setId) { return (state.found[setId] || []).length; }
 
+  const spotCount = (s) => Object.keys(s.spots).length;
+  function setSub(s) {
+    const k = spotCount(s);
+    if (k === s.count) return `All ${s.count} on the map`;
+    if (k) return `${k} of ${s.count} on the map · rest not published yet`;
+    return s.county ? `${s.county} · exact spots not published` : "Spots not published yet";
+  }
   function setBlock(s) {
     const f = foundCount(s.id), pct = (f / s.count) * 100;
     return `<div class="set ${openSets.has(s.id) ? "open" : ""}" data-set="${s.id}" data-search="${esc(norm(s.name + " " + s.group))}" style="--c:${s.color}">
       <div class="set-row">
         <button class="row" data-expand="${s.id}" aria-expanded="${openSets.has(s.id)}">
           ${ICON.caret}<span class="swatch"></span>
-          <span class="txt"><span class="ttl">${esc(s.name)}</span></span>
+          <span class="txt"><span class="ttl">${esc(s.name)}</span><span class="sub">${esc(setSub(s))}</span></span>
           <span class="count ${f === s.count ? "done" : ""}" data-count="${s.id}">${f}/${s.count}</span>
         </button>
         <button class="eye" data-eye="${s.id}" data-label="${esc(s.name)}"></button>
@@ -286,17 +366,32 @@
     </div>`;
   }
   function itemHtml(s, n) {
-    const found = isFound(s.id, n), spot = spotOf(s.id, n), user = isUserPin(s.id, n), key = itemKey(s.id, n), d = dataSpot(s.id, n);
+    const found = isFound(s.id, n), spot = spotOf(s.id, n), key = itemKey(s.id, n), d = dataSpot(s.id, n);
+    const sub = d ? (d.acc === "approx" ? `${d.area} · approx.` : d.area) : spot ? "your pin" : s.county ? `${s.county} · spot not published` : "spot not published yet";
     return `<div class="item ${found ? "found" : ""}" data-item="${key}">
         <input type="checkbox" ${found ? "checked" : ""} data-check="${key}" aria-label="${esc(s.name)} #${n} found" />
-        <button class="lbl" data-go="${key}" title="${d ? esc(d.area + " — " + d.hint) : ""}">#${n}${d?.name ? " " + esc(d.name.replace(/ \(.*\)$/, "")) : ""}<small>${d ? esc(d.area) : spot ? "your pin" : "no spot yet"}</small></button>
+        <button class="lbl" data-go="${key}" title="${d ? esc(d.area + (d.hint ? " — " + d.hint : "")) : ""}"><span class="nm">#${n}${d?.name ? " " + esc(d.name) : ""}</span><small>${esc(sub)}</small></button>
         <button class="pin-btn ${spot ? "has" : ""}" data-pin="${key}" title="${spot ? "Show on map" : "Pin where you found it"}">${spot ? "Go" : "Pin"}</button>
       </div>`;
   }
-  function itemsHtml(s) {
+  const itemText = (s, n) => { const d = dataSpot(s.id, n); return norm(`#${n} ${d?.name || ""} ${d?.area || ""} ${d?.hint || ""}`); };
+  function itemsHtml(s, only = null) {
     let h = "";
-    for (let n = 1; n <= s.count; n++) h += itemHtml(s, n);
+    for (let n = 1; n <= s.count; n++) if (!only || only.includes(n)) h += itemHtml(s, n);
     return h;
+  }
+
+  // standouts (sidebar section) — names veiled until revealed
+  function standoutRows() {
+    return STANDOUTS.map((v) => {
+      const sp = VINFO[v.name].spot, key = standoutKey(v), shown = isRevealed(v);
+      const search = norm(`standout vehicle ${shown ? v.name + " " + v.brand : ""} ${sp?.area || ""}`);
+      return sp
+        ? `<button class="row" data-focus="${key}" data-search="${esc(search)}" style="--c:#ff9f45"><span class="ico">★</span>
+            <span class="txt"><span class="ttl">${esc(standoutTitle(v))}</span><span class="sub">${esc(sp.area)}${sp.acc === "approx" ? " · approx." : ""}</span></span><span class="go-chip">Go</span></button>`
+        : `<div class="row static" data-search="${esc(search)}" style="--c:#ff9f45"><span class="ico">★</span>
+            <span class="txt"><span class="ttl">${esc(standoutTitle(v))}</span><span class="sub">${shown ? esc(VINFO[v.name].where) : "Its town isn't published yet — no map spot"}</span></span></div>`;
+    }).join("");
   }
 
   function renderSidebar() {
@@ -309,6 +404,8 @@
       h += `<div class="section" data-section="${g.id}"><div class="section-head"><h2>${esc(g.name)}</h2><span class="mini" data-group-count="${g.id}">${f}/${total}</span></div>
         ${g.sets.map(setBlock).join("")}</div>`;
     }
+    h += `<div class="section" data-section="standouts">${sectionHead("standouts", "Standout vehicles", `<button class="mini-btn" data-reveal-toggle aria-pressed="${state.reveal}">${state.reveal ? "Hide names" : "Reveal names"}</button>`)}
+      <div data-standout-list>${standoutRows()}</div></div>`;
     h += `<div class="section" data-section="custom">${sectionHead("custom", "My pins")}<div data-custom-list>${customListHtml()}</div></div>`;
     h += `<p class="no-results" id="no-results" hidden>Nothing matches your search.</p>`;
     listEl.innerHTML = h;
@@ -360,25 +457,46 @@
 
   // search
   const searchEl = $("#map-search");
+  // Search matches places, set names, and individual items (card names, areas, hints). Sets that only match
+  // through some of their items open up and list just those items.
+  const searchOpened = new Set();
   function applySearch() {
     const q = norm(searchEl.value.trim());
+    const itemHits = new Map(); // setId -> matching item numbers (when the set name itself doesn't match)
+    for (const s of SETS) {
+      const setHit = !q || norm(s.name + " " + s.group).includes(q);
+      const hits = [];
+      for (let n = 1; n <= s.count; n++) {
+        const hit = setHit || itemText(s, n).includes(q);
+        if (hit && !setHit) hits.push(n);
+        markers.get(itemKey(s.id, n))?.setOpacity(hit ? 1 : 0.25);
+      }
+      if (!setHit && hits.length) itemHits.set(s.id, hits);
+    }
     let any = false;
     for (const sec of $$(".section", listEl)) {
       let secAny = false;
       for (const el of $$("[data-search]", sec)) {
-        const hit = !q || el.dataset.search.includes(q);
+        const hit = !q || el.dataset.search.includes(q) || itemHits.has(el.dataset.set);
         el.hidden = !hit; if (hit) secAny = true;
       }
       sec.hidden = !!q && !secAny;
       if (!sec.hidden) any = true;
     }
     $("#no-results").hidden = any;
+    // open sets that match through their items; restore the rest
+    for (const s of SETS) {
+      const box = $(`[data-set="${s.id}"]`); if (!box) continue;
+      const hits = itemHits.get(s.id);
+      if (hits) { searchOpened.add(s.id); box.classList.add("open"); $(`[data-items="${s.id}"]`).innerHTML = itemsHtml(s, hits); }
+      else if (searchOpened.has(s.id)) {
+        searchOpened.delete(s.id);
+        const open = openSets.has(s.id);
+        box.classList.toggle("open", open); $(`[data-items="${s.id}"]`).innerHTML = open ? itemsHtml(s) : "";
+      }
+    }
     // dim map markers using the exact same match as their list rows
     for (const row of $$("[data-focus]", listEl)) markers.get(row.dataset.focus)?.setOpacity(!q || !row.hidden ? 1 : 0.25);
-    for (const s of SETS) {
-      const hit = !q || norm(s.name + " " + s.group).includes(q);
-      for (let n = 1; n <= s.count; n++) markers.get(itemKey(s.id, n))?.setOpacity(hit ? 1 : 0.25);
-    }
   }
   searchEl.addEventListener("input", applySearch);
   searchEl.addEventListener("focus", () => { if (isMobile()) openSheet(); });
@@ -391,7 +509,8 @@
     const t = e.target.closest("button, input");
     if (!t) return;
     if (t.dataset.eye) return setVisible(t.dataset.eye, state.hidden.includes(t.dataset.eye));
-    if (t.dataset.focus) return focusMarker(t.dataset.focus, placeById.get(t.dataset.focus)?.kind === "regions" ? (placeById.get(t.dataset.focus).zoom ?? 0) : 0.25);
+    if (t.hasAttribute("data-reveal-toggle")) return setReveal(!state.reveal);
+    if (t.dataset.focus) return focusMarker(t.dataset.focus);
     if (t.dataset.expand) {
       const id = t.dataset.expand, box = $(`[data-set="${id}"]`);
       const open = !openSets.has(id);
@@ -408,7 +527,7 @@
       const now = toggleFound(setId, n, t.checked);
       toast(`${setById.get(setId).name} #${n} ${now ? "found ✓" : "unmarked"}`, 1400);
     } else if (spotOf(setId, n)) {
-      focusMarker(key, 0.5);
+      focusMarker(key, 0.75);
     } else if (t.dataset.pin) {
       startPinning({ kind: "collectible", setId, n });
     } else {
@@ -424,6 +543,14 @@
     if (t.dataset.copy) {
       const url = `${location.origin}${location.pathname}#/map/${t.dataset.copy}`;
       (navigator.clipboard?.writeText(url) || Promise.reject()).then(() => toast("Link copied"), () => toast(url, 5000));
+    } else if (t.dataset.revealOne) {
+      const v = STANDOUTS.find((x) => x.id === t.dataset.revealOne);
+      revealed.add(v.id); refreshStandouts(); markers.get(standoutKey(v))?.openPopup();
+    } else if (t.dataset.vehOpen) {
+      openVehicle(t.dataset.vehOpen);
+    } else if (t.dataset.ownPop) {
+      toggleOwned(t.dataset.ownPop); const v = STANDOUTS.find((x) => x.id === t.dataset.ownPop);
+      addStandoutMarker(v); markers.get(standoutKey(v))?.openPopup();
     } else if (t.dataset.toggleFound) {
       const [setId, n] = t.dataset.toggleFound.split(":");
       toggleFound(setId, +n); map.closePopup();
@@ -483,9 +610,10 @@
   const jump = $("#region-jump");
   jump.innerHTML += P.regions.map((r) => `<option value="${r.id}">${esc(r.name)}</option>`).join("") + `<option value="__all">Whole map</option>`;
   jump.addEventListener("change", () => {
-    if (jump.value === "__all") map.flyToBounds(bounds, { duration: 0.8 });
-    else if (jump.value) focusMarker(jump.value, regionById.get(jump.value).zoom ?? 0);
+    if (jump.value === "__all") { map.closePopup(); map.flyToBounds(bounds, { duration: 0.8 }); }
+    else if (jump.value) focusMarker(jump.value);
     jump.value = "";
+    jump.blur();
   });
 
   // export / import / reset
@@ -531,40 +659,65 @@
     "Sports & Super": "#ff4f8b", Muscle: "#ff7a45", Everyday: "#4da3ff", "Off-Road": "#a3e635", Bikes: "#facc15",
     Commercial: "#94a3b8", Emergency: "#ef4444", Aircraft: "#38bdf8", Boats: "#2de2c9", Military: "#84cc16", Standout: "#ff9f45",
   };
+  // Distinct side-view silhouettes per vehicle type (96×56). No photos: we don't have the rights to any.
+  const Wh = (cx, cy, r = 7) => `<circle cx="${cx}" cy="${cy}" r="${r}" fill="#0b0f1d"/><circle cx="${cx}" cy="${cy}" r="${(r * 0.55).toFixed(1)}"/>`;
+  const svg = (body) => `<svg viewBox="0 0 96 56" aria-hidden="true">${body}</svg>`;
   const SIL = {
-    car: '<svg viewBox="0 0 96 56"><path d="M8 38c0-5 3-8 8-9l12-9c3-2 6-3 10-3h18c4 0 7 1 10 4l8 8 10 2c4 1 6 4 6 8v5H8z"/><circle cx="26" cy="43" r="7" fill="#0b0f1d"/><circle cx="26" cy="43" r="4"/><circle cx="72" cy="43" r="7" fill="#0b0f1d"/><circle cx="72" cy="43" r="4"/></svg>',
-    sport: '<svg viewBox="0 0 96 56"><path d="M4 40c0-4 2-6 6-7l18-7c6-3 12-5 20-5h10c6 0 10 2 15 5l12 4c4 1 7 4 7 8v4H4z"/><circle cx="24" cy="43" r="7" fill="#0b0f1d"/><circle cx="24" cy="43" r="4"/><circle cx="74" cy="43" r="7" fill="#0b0f1d"/><circle cx="74" cy="43" r="4"/></svg>',
-    suv: '<svg viewBox="0 0 96 56"><path d="M8 40V26c0-3 2-5 5-6l6-7c2-2 4-3 7-3h32c3 0 6 1 8 4l6 8 9 2c3 1 5 3 5 6v10H8z"/><circle cx="26" cy="43" r="8" fill="#0b0f1d"/><circle cx="26" cy="43" r="4.5"/><circle cx="72" cy="43" r="8" fill="#0b0f1d"/><circle cx="72" cy="43" r="4.5"/></svg>',
-    pickup: '<svg viewBox="0 0 96 56"><path d="M6 40V28c0-2 1-3 3-3h40V14c0-2 2-4 4-4h16c3 0 5 1 7 4l6 10c3 0 7 2 7 6v10H6z"/><circle cx="24" cy="43" r="8" fill="#0b0f1d"/><circle cx="24" cy="43" r="4.5"/><circle cx="72" cy="43" r="8" fill="#0b0f1d"/><circle cx="72" cy="43" r="4.5"/></svg>',
-    van: '<svg viewBox="0 0 96 56"><path d="M8 40V14c0-3 2-5 5-5h52c3 0 5 1 7 3l12 14c2 2 4 5 4 8v6H8z"/><circle cx="26" cy="43" r="7" fill="#0b0f1d"/><circle cx="26" cy="43" r="4"/><circle cx="72" cy="43" r="7" fill="#0b0f1d"/><circle cx="72" cy="43" r="4"/></svg>',
-    truck: '<svg viewBox="0 0 96 56"><path d="M4 40V8h56v32H4zm58 0V18h16l10 12v10H62z"/><circle cx="20" cy="44" r="7" fill="#0b0f1d"/><circle cx="20" cy="44" r="4"/><circle cx="44" cy="44" r="7" fill="#0b0f1d"/><circle cx="44" cy="44" r="4"/><circle cx="76" cy="44" r="7" fill="#0b0f1d"/><circle cx="76" cy="44" r="4"/></svg>',
-    moto: '<svg viewBox="0 0 96 56"><circle cx="20" cy="40" r="11" fill="none" stroke="currentColor" stroke-width="5"/><circle cx="76" cy="40" r="11" fill="none" stroke="currentColor" stroke-width="5"/><path d="M20 40l14-16h22l8-8h8l-4 6 10 18-4 2-8-14-12 12H34z"/></svg>',
-    bicycle: '<svg viewBox="0 0 96 56"><circle cx="22" cy="38" r="12" fill="none" stroke="currentColor" stroke-width="4"/><circle cx="74" cy="38" r="12" fill="none" stroke="currentColor" stroke-width="4"/><path d="M22 38l14-20h26l12 20M36 18l12 20 14-20M58 12h10" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-    plane: '<svg viewBox="0 0 96 56"><path d="M6 30c0-2 2-4 5-4h28L56 6h8L54 26h22l8-10h6l-4 14 4 14h-6l-8-10H54l10 20h-8L39 34H11c-3 0-5-2-5-4z"/></svg>',
-    heli: '<svg viewBox="0 0 96 56"><path d="M10 8h64v4H44v6h6c12 0 20 8 20 16v4H40c-8 0-14-6-14-14h-6l-6 8H8l4-12-4-12h6l6 8h6c0-2 2-4 6-4V12H10z"/><path d="M36 42h34v4H36z"/></svg>',
-    boat: '<svg viewBox="0 0 96 56"><path d="M4 34h88l-10 14H16L4 34zm22-4 10-16h20l10 16H26z"/></svg>',
-    jet: '<svg viewBox="0 0 96 56"><path d="M2 28l14-4h20L60 6h8L56 24h24l10-10h4l-4 14 4 14h-4L80 32H56l12 18h-8L36 32H16z"/></svg>',
+    super: svg(`<path d="M3 41c0-3 2-5 5-6l20-8c7-3 14-5 22-5h6c7 0 12 2 17 5l14 5c4 1 6 4 6 7v3H3z"/>${Wh(22, 43)}${Wh(76, 43)}`),
+    sports: svg(`<path d="M4 40c0-4 2-6 6-7l18-7c6-3 12-5 20-5h10c6 0 10 2 15 5l12 4c4 1 7 4 7 8v4H4z"/>${Wh(24, 43)}${Wh(74, 43)}`),
+    muscle: svg(`<path d="M3 40v-6c0-3 2-4 5-5l15-2 10-9c2-2 5-3 8-3h17c3 0 5 1 7 3l7 9 14 2c3 1 6 3 6 6v5H3z"/>${Wh(22, 43)}${Wh(76, 43)}`),
+    sedan: svg(`<path d="M8 38c0-5 3-8 8-9l12-9c3-2 6-3 10-3h18c4 0 7 1 10 4l8 8 10 2c4 1 6 4 6 8v5H8z"/>${Wh(26, 43)}${Wh(72, 43)}`),
+    coupe: svg(`<path d="M12 39c0-4 3-7 7-8l11-10c3-2 6-3 9-3h12c4 0 7 1 9 4l9 9 9 2c3 1 5 3 5 6v4H12z"/>${Wh(28, 43)}${Wh(70, 43)}`),
+    suv: svg(`<path d="M8 40V26c0-3 2-5 5-6l6-7c2-2 4-3 7-3h32c3 0 6 1 8 4l6 8 9 2c3 1 5 3 5 6v10H8z"/>${Wh(26, 43, 8)}${Wh(72, 43, 8)}`),
+    pickup: svg(`<path d="M6 40V28c0-2 1-3 3-3h40V14c0-2 2-4 4-4h16c3 0 5 1 7 4l6 10c3 0 7 2 7 6v10H6z"/>${Wh(24, 43, 8)}${Wh(72, 43, 8)}`),
+    van: svg(`<path d="M8 40V14c0-3 2-5 5-5h52c3 0 5 1 7 3l12 14c2 2 4 5 4 8v6H8z"/>${Wh(26, 43)}${Wh(72, 43)}`),
+    offroad: svg(`<path d="M14 32V23c0-2 2-4 4-4h10l8-9h24l8 9h12c2 0 4 2 4 4v9H14z"/>${Wh(26, 40, 12)}${Wh(72, 40, 12)}`),
+    moto: svg(`<circle cx="20" cy="40" r="11" fill="none" stroke="currentColor" stroke-width="5"/><circle cx="76" cy="40" r="11" fill="none" stroke="currentColor" stroke-width="5"/><path d="M20 40l14-16h22l8-8h8l-4 6 10 18-4 2-8-14-12 12H34z"/>`),
+    bicycle: svg(`<circle cx="22" cy="38" r="12" fill="none" stroke="currentColor" stroke-width="4"/><circle cx="74" cy="38" r="12" fill="none" stroke="currentColor" stroke-width="4"/><path d="M22 38l14-20h26l12 20M36 18l12 20 14-20M58 12h10" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`),
+    scooter: svg(`<circle cx="22" cy="42" r="8" fill="none" stroke="currentColor" stroke-width="4"/><circle cx="74" cy="42" r="8" fill="none" stroke="currentColor" stroke-width="4"/><path d="M22 42h12l6-10h22l6-16h6M68 16l6 26" fill="none" stroke="currentColor" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><path d="M36 26h24v7H36z"/>`),
+    utility: svg(`<path d="M10 40V22h24l10 10v8H10z"/><path d="M50 4h5v38h-5zM55 34h22v5H55z"/>${Wh(20, 43)}${Wh(40, 43)}`),
+    truck: svg(`<path d="M4 40V8h56v32H4zm58 0V18h16l10 12v10H62z"/>${Wh(20, 44)}${Wh(44, 44)}${Wh(76, 44)}`),
+    construction: svg(`<path d="M8 36V24h22v-8h18l4 8v12z"/><path d="M50 24l16-16 18 10-3 4-14-7-12 13z"/><path d="M80 20l7 9-9 4-4-7z"/><rect x="6" y="38" width="48" height="10" rx="5"/>`),
+    bus: svg(`<path d="M4 40V12c0-2 2-4 4-4h78c2 0 4 2 4 4v28H4z"/><path d="M10 14h12v9H10zm16 0h12v9H26zm16 0h12v9H42zm16 0h12v9H58zm16 0h10v9H74z" fill="#0b0f1d" opacity=".45"/>${Wh(22, 43)}${Wh(74, 43)}`),
+    armored: svg(`<path d="M6 40V16c0-3 2-5 5-5h48l6 6h14c3 0 5 1 6 3l5 9v11H6z"/><path d="M14 18h6v6h-6zm12 0h6v6h-6z" fill="#0b0f1d" opacity=".45"/>${Wh(22, 43, 8)}${Wh(72, 43, 8)}`),
+    ambulance: svg(`<path d="M8 40V14c0-3 2-5 5-5h52c3 0 5 1 7 3l12 14c2 2 4 5 4 8v6H8z"/><path d="M30 16h7v7h7v7h-7v7h-7v-7h-7v-7h7z" fill="#0b0f1d" opacity=".55"/>${Wh(26, 43)}${Wh(72, 43)}`),
+    fire: svg(`<path d="M4 40V20h50v20H4zm52 0V16h18l12 12v12H56z"/><path d="M4 14l60-8 1 3-60 8z"/>${Wh(18, 43)}${Wh(42, 43)}${Wh(76, 43)}`),
+    plane: svg(`<path d="M6 30c0-2 2-4 5-4h28L56 6h8L54 26h22l8-10h6l-4 14 4 14h-6l-8-10H54l10 20h-8L39 34H11c-3 0-5-2-5-4z"/>`),
+    heli: svg(`<path d="M10 8h64v4H44v6h6c12 0 20 8 20 16v4H40c-8 0-14-6-14-14h-6l-6 8H8l4-12-4-12h6l6 8h6c0-2 2-4 6-4V12H10z"/><path d="M36 42h34v4H36z"/>`),
+    airboat: svg(`<path d="M6 38h66l-6 8H14z"/><path d="M22 36V26h20v10z"/><circle cx="62" cy="22" r="14" fill="none" stroke="currentColor" stroke-width="4"/><path d="M60 22h4v14h-4z"/>`),
+    speedboat: svg(`<path d="M2 32h92l-14 14H14z"/><path d="M40 30l10-10h14l6 10z"/>`),
+    yacht: svg(`<path d="M2 34h92l-12 12H12z"/><path d="M16 32v-8h56l10 8zM26 22v-6h36l6 6z"/>`),
+    workboat: svg(`<path d="M4 32h88l-8 14H12z"/><path d="M50 30V14h16v16zM56 6h4v8h-4z"/>`),
+    kayak: svg(`<path d="M2 36c20-6 72-6 92 0-20 6-72 6-92 0z"/><path d="M46 32l5-9 5 9zM18 16l58 24-2 3-58-24z"/>`),
+    jetski: svg(`<path d="M8 38h64c8 0 14-4 18-10l2 6c-4 8-12 12-20 12H14z"/><path d="M34 34l6-12h10l6 4-4 8zM52 20l6-8 3 2-6 8z"/>`),
+    jet: svg(`<path d="M2 28l14-4h20L60 6h8L56 24h24l10-10h4l-4 14 4 14h-4L80 32H56l12 18h-8L36 32H16z"/>`),
   };
-  function silFor(cls) {
-    const c = cls.toLowerCase();
-    if (/super|sports/.test(c)) return SIL.sport;
-    if (/muscle|sedan|coupe/.test(c)) return SIL.car;
-    if (/suv|off-road/.test(c)) return SIL.suv;
-    if (/pickup/.test(c)) return SIL.pickup;
-    if (/van|ambulance|police/.test(c)) return SIL.van;
-    if (/motorcycle/.test(c)) return SIL.moto;
-    if (/bicycle/.test(c)) return SIL.bicycle;
-    if (/helicopter/.test(c)) return SIL.heli;
-    if (/plane/.test(c)) return SIL.plane;
-    if (/jet$/.test(c)) return SIL.jet;
-    if (/boat|yacht|jet ski|kayak|airboat/.test(c)) return SIL.boat;
-    return SIL.truck;
+  const SIL_BY_CLASS = {
+    Super: "super", Sports: "sports", Muscle: "muscle", Sedan: "sedan", Coupe: "coupe", "Pickup & Truck": "pickup", Van: "van", SUV: "suv",
+    "Off-Road": "offroad", Motorcycle: "moto", "Bicycle & Scooter": "bicycle", "Service & Utility": "utility", Truck: "truck", Construction: "construction",
+    "Public Transport": "bus", Armored: "armored", Ambulance: "ambulance", Fire: "fire", Plane: "plane", Helicopter: "heli", Airboat: "airboat",
+    Speedboat: "speedboat", "Yacht & Cruiser": "yacht", "Work Boat": "workboat", "Kayak & Paddle": "kayak", "Jet Ski": "jetski", Jet: "jet",
+  };
+  const silFor = (v) => (/boomazoom|fan-e|nimbe|ragno/i.test(v.name) ? SIL.scooter : SIL[SIL_BY_CLASS[v.cls]] || SIL.truck);
+
+  // Variants that share a model name (e.g. '65 / '67 Dominator, '20 / '80 Impaler, Ultimate Edition Cheetah) get a label that says how they differ.
+  const baseName = (n) => n.replace(/^Ultimate Edition\s+/, "").replace(/\s*\(Ultimate Edition\)$/, "").replace(/^'\d\d\s+/, "").replace(/\s+Buggy$/, "");
+  const fullYear = (yy) => (+yy <= 30 ? 2000 : 1900) + +yy;
+  const siblings = new Map();
+  for (const v of V) { const k = baseName(v.name); siblings.set(k, [...(siblings.get(k) || []), v]); }
+  function variantNote(v) {
+    if (/Ultimate Edition/.test(v.name)) return "Ultimate Edition bonus version";
+    if ((siblings.get(baseName(v.name)) || []).filter((x) => !x.standout).length < 2) return "";
+    const yr = (v.name.match(/^'(\d\d)\s/) || [])[1];
+    if (/Buggy$/.test(v.name)) return `${fullYear(yr)} off-road buggy build`;
+    return yr ? `${fullYear(yr)} model` : "Current-generation model";
   }
 
   const vf = { group: "All", q: "", brand: "", sort: "name", garage: false };
-  const revealed = new Set();
   const brands = [...new Set(V.map((v) => v.brand).filter(Boolean))].sort((a, b) => a.localeCompare(b));
   $("#veh-brand").innerHTML += brands.map((b) => `<option>${esc(b)}</option>`).join("");
+  const vById = new Map(V.map((v) => [v.id, v]));
+  const hueOf = (v) => [...(v.brand || v.cls)].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 360, 7);
 
   function renderChips() {
     const counts = { All: V.length };
@@ -574,18 +727,22 @@
   }
   const sortName = (n) => n.replace(/^Ultimate Edition\s+/, "").replace(/^'\d\d\s+/, "");
   function vehicleCard(v) {
-    const owned = state.owned.includes(v.id);
-    const veiled = v.standout && !state.reveal && !revealed.has(v.id);
+    const owned = state.owned.includes(v.id), info = VINFO[v.name];
+    const veiled = v.standout && !isRevealed(v);
     const yr = (v.name.match(/^'(\d\d)\s/) || [])[1];
     const name = yr ? v.name.slice(4) : v.name;
-    const hue = [...(v.brand || v.cls)].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 360, 7);
-    return `<article class="vcard ${v.standout ? "standout" : ""} ${veiled ? "veiled" : ""}" style="--c:${GROUP_COLOR[v.group]};--art:hsl(${hue} 85% 68%)">
-      <div class="art">${silFor(v.cls)}${yr ? `<span class="yr">'${yr}</span>` : ""}</div>
+    const note = veiled ? "" : variantNote(v);
+    const sp = info.stats?.[0]?.value, ac = info.stats?.[1]?.value;
+    const quick = veiled ? "" : sp != null ? `<div class="quick"><span>Speed <b>${sp}</b></span><span>Accel <b>${ac}</b></span>${info.spot ? '<span class="on-map">★ on map</span>' : ""}</div>` : `<div class="quick muted">Stats not published yet</div>`;
+    return `<article class="vcard ${v.standout ? "standout" : ""} ${veiled ? "veiled" : ""}" style="--c:${GROUP_COLOR[v.group]};--art:hsl(${hueOf(v)} 85% 68%)">
+      ${veiled ? "" : `<button class="card-open" data-veh-open="${v.id}" aria-label="Details for ${esc(v.name)}"></button>`}
+      <div class="art">${silFor(v)}${yr ? `<span class="yr">'${yr}</span>` : ""}</div>
       <button class="garage-btn" data-own="${v.id}" aria-pressed="${owned}" aria-label="${veiled ? "Standout vehicle" : esc(v.name)}: ${owned ? "remove from" : "add to"} my garage" title="${owned ? "In your garage" : "Add to my garage"}">${ICON.garage}</button>
       <div class="meta">
         <div class="name">${veiled ? "Hidden standout" : esc(name)}</div>
         <div class="brand">${veiled ? "Standout" : esc(v.brand || "Generic")}</div>
-        <span class="cls">${esc(v.cls)}</span>
+        <span class="cls">${esc(v.cls)}</span>${note ? `<span class="variant">${esc(note)}</span>` : ""}
+        ${quick}
       </div>
       ${veiled ? `<button class="reveal-btn" data-reveal="${v.id}" aria-label="Reveal this standout vehicle"><span>Tap to reveal</span></button>` : ""}
     </article>`;
@@ -596,7 +753,7 @@
       (vf.group === "All" || v.group === vf.group) &&
       (!vf.brand || v.brand === vf.brand) &&
       (!vf.garage || state.owned.includes(v.id)) &&
-      (!q || norm(`${v.name} ${v.brand} ${v.cls} ${v.group}`).includes(q) && (!v.standout || state.reveal || revealed.has(v.id) || norm(`${v.cls} ${v.group}`).includes(q))));
+      (!q || norm(`${v.name} ${v.brand} ${v.cls} ${v.group}`).includes(q) && (!v.standout || isRevealed(v) || norm(`${v.cls} ${v.group}`).includes(q))));
     const key = { name: (v) => sortName(v.name), brand: (v) => (v.brand || "~") + sortName(v.name), cls: (v) => v.cls + sortName(v.name) }[vf.sort];
     list.sort((a, b) => key(a).localeCompare(key(b)));
 
@@ -607,8 +764,9 @@
       if (!items.length) continue;
       if (g === "Standout" && vf.group === "All" && !state.reveal && !q) {
         html += `<div class="standout-banner"><div><strong>★ ${items.length} standout vehicles</strong>
-          <span>Special-livery variants, hidden so you can discover them in-game.</span></div>
+          <span>One-off variants, hidden so you can discover them in-game. ${STANDOUTS.filter((v) => VINFO[v.name].spot).length} have a spot on the map.</span></div>
           <div class="sb-actions"><button class="btn small" data-group-jump="Standout">Peek one by one</button>
+          <button class="btn small" data-standout-map>Show on map</button>
           <button class="btn small primary" data-reveal-all>Reveal all</button></div></div>`;
         continue;
       }
@@ -621,8 +779,64 @@
     $("#veh-grid").innerHTML = html;
     $("#veh-empty").hidden = list.length > 0 || hiddenStandouts > 0;
     const folded = vf.group === "All" && !state.reveal && !q ? list.filter((v) => v.standout).length : 0;
-    $("#veh-summary").textContent = `Showing ${list.length - folded} of ${V.length} vehicles${folded ? ` (+${folded} hidden standouts)` : ""} · ${state.owned.length} in your garage`;
+    $("#veh-summary").textContent = `Showing ${list.length - folded} of ${V.length} vehicles${folded ? ` (+${folded} hidden standouts)` : ""} · ${state.owned.length} in your garage · tap a card for details`;
   }
+
+  // vehicle detail dialog
+  const vdlg = $("#veh-dialog");
+  let vdlgId = null;
+  function vehicleDetailHtml(v) {
+    const info = VINFO[v.name], owned = state.owned.includes(v.id), note = variantNote(v);
+    const stats = info.stats
+      ? `<dl class="stats">${info.stats.map((s) => `<div><dt>${s.label}</dt><dd><span class="bar"><i style="width:${(s.value ?? 0) * 10}%"></i></span><b>${s.value ?? "?"}</b></dd></div>`).join("")}</dl>
+         <p class="fine">Ratings out of 10 from the in-game garage menu, as listed on mygta.gg.</p>`
+      : `<p class="muted">Performance ratings haven't been published for this one yet.</p>`;
+    return `<header><div class="vd-art" style="--art:hsl(${hueOf(v)} 85% 68%)">${silFor(v)}</div>
+        <div><p class="eyebrow">${v.standout ? "★ Standout · " : esc(v.group) + " · "}${esc(v.cls)}</p><h2 id="vd-title">${esc(v.name)}</h2>
+        <p class="brand">${esc(v.brand || "Generic")}${note ? ` · <span class="variant">${esc(note)}</span>` : ""}</p></div>
+        <button class="icon-btn" data-vd-close aria-label="Close">✕</button></header>
+      <div class="vd-body">
+        ${info.desc ? `<p class="desc">${esc(info.desc)}</p>` : ""}
+        <h3>Performance</h3>${stats}
+        <h3>Where to find it</h3><p>${info.where ? esc(info.where) : "No fixed spawn or purchase location has been published yet — look for it on the road in matching areas."}</p>
+        <h3>Price</h3><p>${info.street ? `Street value when sold: <b>$${info.street.toLocaleString("en-US")}</b> <span class="fine">(op.gg)</span>. ` : ""}Purchase price: not published by our sources yet.</p>
+        <p class="src">Source: <a href="${esc(info.url)}" target="_blank" rel="noopener noreferrer">mygta.gg vehicle page ↗</a></p>
+      </div>
+      <footer>
+        ${info.spot ? `<button class="btn" data-vd-map="${v.id}">Show on map</button>` : ""}
+        <button class="btn ${owned ? "" : "primary"}" data-vd-own="${v.id}">${owned ? "In my garage ✓ (remove)" : "Add to my garage"}</button>
+      </footer>`;
+  }
+  function openVehicle(id) {
+    const v = vById.get(id); if (!v) return;
+    if (v.standout && !isRevealed(v)) { revealed.add(v.id); refreshStandouts(); }
+    vdlgId = id;
+    $("#veh-dialog-inner").innerHTML = vehicleDetailHtml(v);
+    if (!vdlg.open) vdlg.showModal();
+  }
+  vdlg.addEventListener("click", (e) => {
+    if (e.target === vdlg || e.target.closest("[data-vd-close]")) return vdlg.close();
+    const own = e.target.closest("[data-vd-own]");
+    if (own) { toggleOwned(own.dataset.vdOwn); openVehicle(own.dataset.vdOwn); renderVehicles(); return; }
+    const mapBtn = e.target.closest("[data-vd-map]");
+    if (mapBtn) { const v = vById.get(mapBtn.dataset.vdMap); vdlg.close(); location.hash = "#/map"; setTimeout(() => focusMarker(standoutKey(v), 0.75), 250); }
+  });
+
+  function toggleOwned(id) {
+    const has = state.owned.includes(id);
+    state.owned = has ? state.owned.filter((x) => x !== id) : [...state.owned, id]; save();
+    toast(has ? "Removed from your garage" : "Added to your garage", 1200);
+    return !has;
+  }
+  function refreshStandouts() {
+    STANDOUTS.forEach(addStandoutMarker);
+    const list = $("[data-standout-list]"); if (list) list.innerHTML = standoutRows();
+    const t = $("[data-reveal-toggle]"); if (t) { t.textContent = state.reveal ? "Hide names" : "Reveal names"; t.setAttribute("aria-pressed", String(state.reveal)); }
+    revealBtn.setAttribute("aria-pressed", String(state.reveal));
+    applySearch(); renderVehicles();
+  }
+  function setReveal(on) { state.reveal = on; if (!on) revealed.clear(); save(); refreshStandouts(); }
+
   $("#veh-chips").addEventListener("click", (e) => {
     const c = e.target.closest("[data-group]"); if (!c) return;
     vf.group = c.dataset.group; renderChips(); renderVehicles();
@@ -634,21 +848,24 @@
   $("#veh-garage").addEventListener("click", (e) => { vf.garage = !vf.garage; e.currentTarget.setAttribute("aria-pressed", vf.garage); renderVehicles(); });
   const revealBtn = $("#veh-reveal");
   revealBtn.setAttribute("aria-pressed", state.reveal);
-  revealBtn.addEventListener("click", () => { state.reveal = !state.reveal; save(); revealBtn.setAttribute("aria-pressed", state.reveal); renderVehicles(); });
+  revealBtn.addEventListener("click", () => setReveal(!state.reveal));
   $("#veh-grid").addEventListener("click", (e) => {
-    if (e.target.closest("[data-reveal-all]")) return revealBtn.click();
+    if (e.target.closest("[data-reveal-all]")) return setReveal(true);
+    if (e.target.closest("[data-standout-map]")) { location.hash = "#/map"; setVisible("standouts", true); setTimeout(() => { map.invalidateSize({ pan: false }); map.closePopup(); map.flyToBounds(L.latLngBounds(STANDOUTS.filter((v) => VINFO[v.name].spot).map((v) => ll(VINFO[v.name].spot.pos))).pad(0.15), { duration: 0.8 }); }, 250); return; }
     const gj = e.target.closest("[data-group-jump]");
     if (gj) { location.hash = `#/vehicles/${encodeURIComponent(gj.dataset.groupJump)}`; return; }
     const r = e.target.closest("[data-reveal]");
-    if (r) { revealed.add(r.dataset.reveal); renderVehicles(); return; }
+    if (r) { revealed.add(r.dataset.reveal); refreshStandouts(); return; }
     const o = e.target.closest("[data-own]");
     if (o) {
-      const id = o.dataset.own, has = state.owned.includes(id);
-      state.owned = has ? state.owned.filter((x) => x !== id) : [...state.owned, id]; save();
+      const id = o.dataset.own, now = toggleOwned(id);
+      const v = vById.get(id); if (v.standout) addStandoutMarker(v);
       if (vf.garage) renderVehicles();
-      else { o.setAttribute("aria-pressed", String(!has)); $("#veh-summary").textContent = $("#veh-summary").textContent.replace(/\d+ in your garage/, `${state.owned.length} in your garage`); }
-      toast(has ? "Removed from your garage" : "Added to your garage", 1200);
+      else { o.setAttribute("aria-pressed", String(now)); $("#veh-summary").textContent = $("#veh-summary").textContent.replace(/\d+ in your garage/, `${state.owned.length} in your garage`); }
+      return;
     }
+    const open = e.target.closest("[data-veh-open]");
+    if (open) openVehicle(open.dataset.vehOpen);
   });
 
   // ---------------------------------------------------------------- routing
@@ -664,7 +881,7 @@
       if (v === "map") setTimeout(() => map.invalidateSize(), 0);
       document.title = v === "map" ? "Leonida Atlas — Spoiler-free GTA VI Map & Vehicles" : "Vehicles · Leonida Atlas";
     }
-    if (v === "map" && arg) { const id = decodeURIComponent(arg); setTimeout(() => focusMarker(id, placeById.get(id)?.kind === "regions" ? (placeById.get(id).zoom ?? 0) : 0.25), 150); }
+    if (v === "map" && arg) { const id = decodeURIComponent(arg); setTimeout(() => focusMarker(id), 150); }
     if (v === "vehicles") {
       const g = arg ? decodeURIComponent(arg) : "All";
       if (g === "All" || window.VEHICLE_GROUPS.includes(g)) { vf.group = g; renderChips(); renderVehicles(); }

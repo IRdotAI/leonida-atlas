@@ -4,7 +4,7 @@ import vm from "node:vm";
 
 const ctx = { window: {} };
 vm.createContext(ctx);
-for (const f of ["places", "collectibles", "vehicles"]) {
+for (const f of ["places", "collectibles", "vehicles", "vehicle-info"]) {
   vm.runInContext(readFileSync(new URL(`../data/${f}.js`, import.meta.url), "utf8"), ctx, { filename: `${f}.js` });
 }
 const { PLACES, COLLECTIBLE_GROUPS, VEHICLES, MAP_INFO } = ctx.window;
@@ -28,12 +28,12 @@ for (const g of COLLECTIBLE_GROUPS) for (const s of g.sets) {
   for (const [n, spot] of Object.entries(s.spots || {})) {
     if (+n < 1 || +n > s.count) errors.push(`${s.id}: spot #${n} out of range`);
     if (!spot || !Array.isArray(spot.pos) || !inBounds(spot.pos)) errors.push(`${s.id}: spot #${n} bad pos`);
-    if (!["area", "exact"].includes(spot?.acc)) errors.push(`${s.id}: spot #${n} bad acc`);
+    if (!["area", "feature", "approx"].includes(spot?.acc)) errors.push(`${s.id}: spot #${n} bad acc`);
     if (!spot?.area || !spot?.hint || !spot?.src) errors.push(`${s.id}: spot #${n} missing area/hint/src`);
   }
 }
 const vids = new Set();
-for (const v of VEHICLES) { if (vids.has(v.id)) errors.push(`duplicate vehicle ${v.id}`); vids.add(v.id); if (!v.cls) errors.push(`no class: ${v.name}`); }
+for (const v of VEHICLES) { if (!ctx.window.VEHICLE_INFO?.[v.name]) errors.push(`no vehicle info: ${v.name}`); if (vids.has(v.id)) errors.push(`duplicate vehicle ${v.id}`); vids.add(v.id); if (!v.cls) errors.push(`no class: ${v.name}`); }
 
 if (errors.length) { console.error(errors.join("\n")); process.exit(1); }
 console.log(`OK — ${ids.size} places/sets, ${items} collectibles, ${VEHICLES.length} vehicles`);
