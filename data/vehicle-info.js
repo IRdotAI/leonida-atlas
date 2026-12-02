@@ -251,8 +251,11 @@
     "Vice Vinyl Coquette": { pos: [1238, 988], area: "Vice Beach", acc: "approx" },
   };
 
-  // Street value when sold after stealing — op.gg vehicle list (only where listed).
-  const STREET_VALUE = { "'95 Grotti Cheetah": 16775, "'85 Karin Futo": 1430, "'65 Albany Buccaneer": 2805, "'82 Imponte Ruiner": 1925, "'72 Declasse Tulip": 2805, "'78 Declasse Tulip M-100": 2420, "'85 Albany Emperor": 1705 };
+  // op.gg vehicle list: [sell value when stolen, registration cost, op.gg page id]. op.gg marks both
+  // figures as "not yet confirmed by a second source", and the dialog says so.
+  const MONEY = {"'95 Grotti Cheetah":[16775,32750,"cheetah"],"'65 Albany Buccaneer":[2805,9400,"buccaneer-8aadd27d"],"'72 Declasse Tulip":[2805,9400,"tulip-943d0dfe"],"'78 Declasse Tulip M-100":[2420,8200,"tulip-m-100-2fd5318d"],"'82 Imponte Ruiner":[1925,6400,"ruiner-037e93ae"],"'84 Declasse Bobcat XL":[2145,7250,"bobcat-xl-dd275540"],"'85 Albany Emperor":[1705,5650,"emperor-0e9c777c"],"'85 Karin Futo":[1430,4750,"futo-8101291f"],"'98 Declasse Burrito":[2365,8000,"burrito-240ffae8"],"'98 Karin Feroci":[935,3150,"feroci-b2579e40"],"Pfister Astron":[4620,15500,"astron-472ea133"]};
+  // Garage ratings that mygta.gg doesn't list but op.gg does: [speed, accel, asphalt, off-road, strength, op.gg id]
+  const OPGG_STATS = {"TH42 Telehandler":[0.9,0.2,1.1,2.2,7.5,"telehandler-4727d56f"],"Brute Stockade":[2.4,1.4,2.9,2.4,4.3,"stockade-5d4071fa"]};
 
   // mygta.gg page slugs that don't follow the usual pattern
   const SLUG = { "Ultimate Edition '95 Grotti Cheetah": "grotti-cheetah-95", "Truffade Nero": "lime-green-sports-car", "'67 Vapid Dominator Buggy": "vapid-dominator-buggy-67", "Brute Stockade": "armored-truck", "Speedophile Seashark": "jet-ski", "Shitzu Squalo (Ultimate Edition)": "shitzu-squalo", "Vanessa's Growler": "vanessas-growler" };
@@ -262,12 +265,15 @@
   window.VEHICLE_INFO = {};
   for (const [name, line] of Object.entries(I)) {
     const [stats, where, desc] = line.split("|").map((s) => s.trim());
-    const nums = stats.split(/\s+/).map((v) => (v === "?" ? null : +v));
+    let nums = stats.split(/\s+/).map((v) => (v === "?" ? null : +v)), statsSrc = "mygta.gg";
+    if (nums.every((v) => v == null) && OPGG_STATS[name]) { nums = OPGG_STATS[name].slice(0, 5); statsSrc = "op.gg"; }
+    const money = MONEY[name] || OPGG_STATS[name] && [null, null, OPGG_STATS[name][5]] || null;
     window.VEHICLE_INFO[name] = {
       stats: nums.every((v) => v == null) ? null : STAT_NAMES.map((label, i) => ({ label, value: nums[i] })),
       where: where === "?" ? "" : where, desc: desc === "?" ? "" : desc,
       url: "https://mygta.gg/vehicles/" + slugOf(name) + "/",
-      spot: STANDOUT_SPOTS[name] || null, street: STREET_VALUE[name] || null,
+      spot: STANDOUT_SPOTS[name] || null, statsSrc,
+      street: money?.[0] || null, reg: money?.[1] || null, opgg: money ? "https://op.gg/gta6/vehicles/" + money[2] : null,
     };
   }
 })();

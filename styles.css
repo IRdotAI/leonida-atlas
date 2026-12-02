@@ -486,3 +486,34 @@ kbd { font: 600 11px ui-monospace, monospace; padding: 2px 6px; border-radius: 5
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
+
+/* vehicle money */
+.money { margin: 0; display: grid; gap: 6px; }
+.money div { display: flex; justify-content: space-between; gap: 10px; border-bottom: 1px solid var(--line, rgba(255,255,255,.08)); padding-bottom: 5px; }
+.money dt { color: var(--muted); font-size: 13px; }
+.money dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* Area badges: hang below the place name in a grid; only shown zoomed in (z-near). */
+.pin.badge { width: 18px; height: 18px; }
+.pin.badge b {
+  display: grid; place-items: center; width: 18px; height: 18px; box-sizing: border-box; border-radius: 50%;
+  background: var(--c); color: #fff; font: 800 9.5px/1 var(--font); letter-spacing: -.3px;
+  border: 2px solid rgba(8, 10, 18, .85); box-shadow: 0 1px 4px rgba(0, 0, 0, .55); text-shadow: 0 1px 1px rgba(0,0,0,.35);
+}
+.pin.badge.found b { filter: grayscale(.7) brightness(.7); border-color: var(--teal); }
+.pin.badge:hover b, .pin.badge:focus-visible b { transform: scale(1.25); }
+.pin.badge.pulse b { animation: pulse 1.2s ease-out 2; }
+#map:not(.z-near) .pin.badge { display: none; }
+#map.z-near .cluster { display: none; }
+.cluster { width: 0; height: 0; }
+.cluster span {
+  position: absolute; left: 0; top: 0; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 2px;
+  padding: 2px 6px 2px 4px; border-radius: 999px; background: rgba(12, 14, 24, .88); border: 1px solid rgba(255,255,255,.22);
+  box-shadow: 0 1px 5px rgba(0,0,0,.5); cursor: pointer; white-space: nowrap;
+}
+.cluster i { width: 7px; height: 7px; border-radius: 50%; display: block; }
+.cluster b { color: #fff; font: 800 10px/1 var(--font); margin-left: 2px; }
+.cluster.done span { opacity: .6; }
+.cluster:hover span { border-color: #fff; }
+#map.z-far .cluster span { transform: translateX(-50%) scale(.8); transform-origin: 50% 0; }
+#map.z-far .cluster i:not(:first-child), #map.z-mid .cluster i:nth-child(n+3) { display: none; }

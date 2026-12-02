@@ -23,11 +23,14 @@
 
   // ---------------------------------------------------------------- storage (fails soft)
   const STORE_KEY = "leonida-atlas:v1";
-  const defaults = () => ({ found: {}, pins: {}, hidden: ["ahol-street-art"], owned: [], custom: [], reveal: false });
+  // v2: AHOL Street Art (photo-only, neighbourhood-level pins) is hidden by default — also for returning visitors
+  // whose saved state predates that default; they can switch it back on and it then stays on.
+  const STATE_V = 2;
+  const defaults = () => ({ v: STATE_V, found: {}, pins: {}, hidden: ["ahol-street-art"], owned: [], custom: [], reveal: false });
   let state = defaults();
   try {
     const raw = localStorage.getItem(STORE_KEY);
-    if (raw) state = Object.assign(defaults(), JSON.parse(raw));
+    if (raw) state = JSON.parse(raw); // sanitizeState() below fills in defaults and migrates old saves
   } catch (_) { /* private mode etc. */ }
   const save = () => { try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (_) {} };
 
@@ -80,6 +83,7 @@
       if (setById.has(setId) && /^\d+$/.test(n || "") && +n >= 1 && +n <= setById.get(setId).count && isXY(v)) clean.pins[k] = v.map(Math.round);
     }
     if (Array.isArray(raw.hidden)) clean.hidden = [...new Set(raw.hidden.filter((k) => typeof k === "string" && ID.test(k)))];
+    if (raw.v !== STATE_V && !clean.hidden.includes("ahol-street-art")) clean.hidden.push("ahol-street-art");
     if (Array.isArray(raw.owned)) clean.owned = [...new Set(raw.owned.filter((k) => typeof k === "string" && ID.test(k)))];
     if (Array.isArray(raw.custom)) {
       const seen = new Set();
@@ -136,6 +140,7 @@
 
   const layers = {}; // key -> L.LayerGroup
   const markers = new Map(); // id -> marker
+  const gridPos = new Map(); // marker key -> latlng it was last laid out at in an area grid (kept when a marker is rebuilt)
   const layerOf = (key) => (layers[key] ||= L.layerGroup());
 
   function labelMarker(p, cls) {
@@ -150,6 +155,11 @@
       className: `pin ${extra}`, html: `<div class="shape" style="--c:${color}"></div><div class="glyph">${glyph}</div>`,
       iconSize: [26, 32], iconAnchor: [13, 31], popupAnchor: [0, -36], tooltipAnchor: [0, -30],
     });
+  }
+  // Area-level collectibles are round number badges that hang *below* their point (anchor at the top edge),
+  // so a grid of them under a place name never reaches up over the printed letters.
+  function badgeIcon(color, n, extra = "") {
+    return L.divIcon({ className: `pin badge ${extra}`, html: `<b style="--c:${color}">${n}</b>`, iconSize: [18, 18], iconAnchor: [9, 0], popupAnchor: [0, -2] });
   }
   const POPUP_OPTS = { autoPanPaddingTopLeft: [20, 90], autoPanPaddingBottomRight: [20, 40], maxWidth: 300 };
 
@@ -205,13 +215,49 @@
     if (!pos) return;
     const s = setById.get(setId), user = isUserPin(setId, n);
     const d = dataSpot(setId, n);
-    const m = L.marker(ll(pos), {
-      icon: pinIcon(s.color, n, isFound(setId, n) ? "found" : ""), title: `${s.name} #${n}${d?.name ? " · " + d.name : ""}${d?.area ? " — " + d.area : ""}`, draggable: user, riseOnHover: true,
+    const m = L.marker(d?.cluster && !user && gridPos.get(key) || ll(pos), {
+      icon: (d?.cluster && !user ? badgeIcon : pinIcon)(s.color, n, isFound(setId, n) ? "found" : ""), title: `${s.name} #${n}${d?.name ? " · " + d.name : ""}${d?.area ? " — " + d.area : ""}`, draggable: user, riseOnHover: true,
     }).bindPopup(() => collectiblePopup(setId, n), POPUP_OPTS);
     if (user) m.on("dragend", () => { state.pins[key] = xy(m.getLatLng()); save(); toast("Pin moved"); });
     m.addTo(layerOf(setId)); markers.set(key, m);
   }
   for (const s of SETS) for (let n = 1; n <= s.count; n++) addCollectibleMarker(s.id, n);
+
+  // Area grids: laid out from the *visible* layers only (so hiding a set closes the gaps), 10 per row,
+  // under the label. Zoomed out, each grid collapses into a single count bubble in the same spot.
+  // Members are { layer, key, color, done() } so collectibles and area-level standout vehicles share a grid.
+  const CLUSTERS = new Map(); // "x,y" -> { at, area, members: [] }
+
+  const joinCluster = (ckey, at, area, member) => {
+    if (!CLUSTERS.has(ckey)) CLUSTERS.set(ckey, { at, area, members: [] });
+    CLUSTERS.get(ckey).members.push(member);
+  };
+  for (const s of SETS) for (const [n, d] of Object.entries(s.spots)) if (d.cluster)
+    joinCluster(d.cluster, d.clusterAt, d.area, { layer: s.id, key: itemKey(s.id, +n), color: s.color, done: () => isFound(s.id, +n), user: () => isUserPin(s.id, +n) });
+  const clusterLayer = L.layerGroup().addTo(map);
+  const GRID_COLS = 10, GRID_SX = 16, GRID_SY = 17;
+  function layoutClusters() {
+    clusterLayer.clearLayers();
+    for (const c of CLUSTERS.values()) {
+      const vis = c.members.filter((mb) => !state.hidden.includes(mb.layer) && !mb.user?.() && markers.has(mb.key));
+      const rows = Math.ceil(vis.length / GRID_COLS);
+      vis.forEach((mb, i) => {
+        const row = Math.floor(i / GRID_COLS), inRow = row === rows - 1 ? vis.length - row * GRID_COLS : GRID_COLS, col = i % GRID_COLS;
+        const at = ll([c.at[0] + (col - (inRow - 1) / 2) * GRID_SX, c.at[1] + row * GRID_SY]);
+        gridPos.set(mb.key, at); markers.get(mb.key).setLatLng(at);
+      });
+      if (vis.length < 2) continue;
+      const left = vis.filter((mb) => !mb.done()).length;
+      const colors = [...new Set(vis.map((mb) => mb.color))].slice(0, 4);
+      const label = `${c.area}: ${vis.length} markers${left < vis.length ? `, ${left} still to find` : ""} — zoom in to see them`;
+      L.marker(ll(c.at), {
+        icon: L.divIcon({ className: "cluster" + (left ? "" : " done"), iconSize: [0, 0], iconAnchor: [0, 0],
+          html: `<span>${colors.map((col) => `<i style="background:${col}"></i>`).join("")}<b>${left ? left : "✓"}</b></span>` }),
+        title: label, keyboard: true,
+      }).on("click", (e) => { map.flyTo(e.target.getLatLng(), Math.max(map.getZoom(), Z_NEAR + 0.5), { duration: 0.6 }); })
+        .addTo(clusterLayer);
+    }
+  }
 
   // standout vehicle markers — names stay veiled until the player reveals standouts
   const VINFO = window.VEHICLE_INFO;
@@ -236,9 +282,20 @@
     const sp = VINFO[v.name].spot; if (!sp) return;
     const key = standoutKey(v), old = markers.get(key);
     if (old) layerOf("standouts").removeLayer(old);
-    const m = L.marker(ll(sp.pos), { icon: pinIcon("#ff9f45", "★", "standout-pin" + (state.owned.includes(v.id) ? " found" : "")), title: `${standoutTitle(v)} — ${sp.area}`, riseOnHover: true })
+    const inGrid = standoutInGrid.has(v.id);
+    const m = L.marker(inGrid && gridPos.get(key) || ll(sp.pos), { icon: (inGrid ? badgeIcon : pinIcon)("#ff9f45", "★", "standout-pin" + (state.owned.includes(v.id) ? " found" : "")), title: `${standoutTitle(v)} — ${sp.area}`, riseOnHover: true })
       .bindPopup(() => standoutPopup(v), POPUP_OPTS);
     m.addTo(layerOf("standouts")); markers.set(key, m);
+  }
+  // Standouts whose spot is only "somewhere in <town>" join that town's badge grid instead of sitting on its name.
+  const GAP = { regions: 30, counties: 30, neighbourhoods: 16, places: 16 };
+  const placeByName = new Map([...placeById.values()].map((p) => [p.name.toLowerCase(), p]));
+  const standoutInGrid = new Set();
+  for (const v of STANDOUTS) {
+    const sp = VINFO[v.name].spot, p = sp && sp.acc !== "feature" && placeByName.get(sp.area.toLowerCase());
+    if (!p) continue;
+    standoutInGrid.add(v.id);
+    joinCluster(p.pos.join(","), [p.pos[0], p.pos[1] + GAP[p.kind]], p.name, { layer: "standouts", key: standoutKey(v), color: "#ff9f45", done: () => state.owned.includes(v.id) });
   }
   STANDOUTS.forEach(addStandoutMarker);
 
@@ -262,6 +319,7 @@
   // visibility
   const ALL_LAYER_KEYS = () => [...PLACE_KINDS, "custom", "standouts", ...SETS.map((s) => s.id)];
   function applyVisibility() {
+    layoutClusters();
     for (const key of ALL_LAYER_KEYS()) {
       const on = !state.hidden.includes(key);
       const lg = layerOf(key);
@@ -282,13 +340,16 @@
     save(); applyVisibility();
   }
 
-  // declutter labels at low zoom
+  // declutter labels at low zoom; area badges only show from Z_NEAR in (count bubbles below that)
+  const Z_NEAR = 0.25;
   const syncZoomClass = () => {
     const z = map.getZoom();
     $("#map").classList.toggle("z-far", z < -1.1);
     $("#map").classList.toggle("z-mid", z >= -1.1 && z < -0.25);
+    $("#map").classList.toggle("z-near", z >= Z_NEAR);
   };
   map.on("zoomend", syncZoomClass);
+  syncZoomClass();
 
   // fly-to
   let pendingMove = null;
@@ -306,18 +367,27 @@
     map.closePopup();
     if (isMobile()) closeSheet();
     if (pendingMove) map.off("moveend", pendingMove);
-    pendingMove = () => {
-      pendingMove = null;
-      m.openPopup();
-      const el = m.getElement();
+    // Open the popup once the flight ends. Look the marker up again (it may have been rebuilt), wait for the
+    // base map if it's still loading, and re-check a moment later in case an autopan or a late moveend closed it.
+    const openIt = () => {
+      const mk = markers.get(id); if (!mk) return;
+      if (mapWrap.classList.contains("loading")) { setTimeout(openIt, 150); return; }
+      if (!mk.isPopupOpen()) mk.openPopup();
+      const el = mk.getElement();
       if (el && el.classList.contains("pin")) { el.classList.remove("pulse"); void el.offsetWidth; el.classList.add("pulse"); }
     };
+    const run = pendingMove = () => {
+      if (pendingMove !== run) return;
+      pendingMove = null;
+      openIt();
+      setTimeout(() => { if (!pendingMove && markers.get(id) && !markers.get(id).isPopupOpen() && !map.getContainer().querySelector(".leaflet-popup")) openIt(); }, 350);
+    };
     const here = map.latLngToContainerPoint(target).distanceTo(map.getSize().divideBy(2)) < 4 && Math.abs(map.getZoom() - z) < 0.01;
-    if (here) { pendingMove(); }
+    if (here) run();
     else {
-      const run = pendingMove;
-      map.once("moveend", run);
+      map.stop(); // end any running pan/zoom first, so its moveend can't fire our handler before the flight starts
       map.flyTo(target, z, { duration: 0.8 });
+      map.once("moveend", run);
       setTimeout(() => { if (pendingMove === run) { map.off("moveend", run); run(); } }, 1600); // safety net if no moveend fires
     }
     if (placeById.has(id)) history.replaceState(null, "", "#/map/" + encodeURIComponent(id));
@@ -442,6 +512,7 @@
       if (focusAttr) fresh.querySelector("[" + focusAttr + "]")?.focus();
     }
     addCollectibleMarker(setId, n);
+    layoutClusters();
     updateCounts(setId);
   }
 
@@ -733,7 +804,7 @@
     const name = yr ? v.name.slice(4) : v.name;
     const note = veiled ? "" : variantNote(v);
     const sp = info.stats?.[0]?.value, ac = info.stats?.[1]?.value;
-    const quick = veiled ? "" : sp != null ? `<div class="quick"><span>Speed <b>${sp}</b></span><span>Accel <b>${ac}</b></span>${info.spot ? '<span class="on-map">★ on map</span>' : ""}</div>` : `<div class="quick muted">Stats not published yet</div>`;
+    const quick = veiled ? "" : sp != null ? `<div class="quick"><span>Speed <b>${sp}</b></span><span>Accel <b>${ac}</b></span>${info.reg ? `<span>Reg. <b>$${info.reg.toLocaleString("en-US")}</b></span>` : ""}${info.spot ? '<span class="on-map">★ on map</span>' : ""}</div>` : `<div class="quick muted">${info.reg ? `<span>Reg. <b>$${info.reg.toLocaleString("en-US")}</b></span>` : "<span>Not rated yet</span>"}${info.spot ? '<span class="on-map">★ on map</span>' : ""}</div>`;
     return `<article class="vcard ${v.standout ? "standout" : ""} ${veiled ? "veiled" : ""}" style="--c:${GROUP_COLOR[v.group]};--art:hsl(${hueOf(v)} 85% 68%)">
       ${veiled ? "" : `<button class="card-open" data-veh-open="${v.id}" aria-label="Details for ${esc(v.name)}"></button>`}
       <div class="art">${silFor(v)}${yr ? `<span class="yr">'${yr}</span>` : ""}</div>
@@ -789,8 +860,8 @@
     const info = VINFO[v.name], owned = state.owned.includes(v.id), note = variantNote(v);
     const stats = info.stats
       ? `<dl class="stats">${info.stats.map((s) => `<div><dt>${s.label}</dt><dd><span class="bar"><i style="width:${(s.value ?? 0) * 10}%"></i></span><b>${s.value ?? "?"}</b></dd></div>`).join("")}</dl>
-         <p class="fine">Ratings out of 10 from the in-game garage menu, as listed on mygta.gg.</p>`
-      : `<p class="muted">Performance ratings haven't been published for this one yet.</p>`;
+         <p class="fine">Ratings out of 10 from the in-game garage menu, as listed on ${info.statsSrc}.</p>`
+      : `<p class="muted">Neither mygta.gg nor op.gg lists garage ratings for this one yet${/Boat|Speedboat|Yacht|Jet Ski|Kayak|Airboat|Plane|Jet|Helicopter|Construction|Bicycle/.test(v.cls) ? " — so far they only rate road vehicles, so most boats, aircraft and work machines have none" : ""}.</p>`;
     return `<header><div class="vd-art" style="--art:hsl(${hueOf(v)} 85% 68%)">${silFor(v)}</div>
         <div><p class="eyebrow">${v.standout ? "★ Standout · " : esc(v.group) + " · "}${esc(v.cls)}</p><h2 id="vd-title">${esc(v.name)}</h2>
         <p class="brand">${esc(v.brand || "Generic")}${note ? ` · <span class="variant">${esc(note)}</span>` : ""}</p></div>
@@ -798,9 +869,12 @@
       <div class="vd-body">
         ${info.desc ? `<p class="desc">${esc(info.desc)}</p>` : ""}
         <h3>Performance</h3>${stats}
-        <h3>Where to find it</h3><p>${info.where ? esc(info.where) : "No fixed spawn or purchase location has been published yet — look for it on the road in matching areas."}</p>
-        <h3>Price</h3><p>${info.street ? `Street value when sold: <b>$${info.street.toLocaleString("en-US")}</b> <span class="fine">(op.gg)</span>. ` : ""}Purchase price: not published by our sources yet.</p>
-        <p class="src">Source: <a href="${esc(info.url)}" target="_blank" rel="noopener noreferrer">mygta.gg vehicle page ↗</a></p>
+        <h3>Where to find it</h3><p>${info.where ? esc(info.where) : `No fixed spawn or purchase location has been published yet${/Boat|Speedboat|Yacht|Jet Ski|Kayak|Airboat|Plane|Jet|Helicopter/.test(v.cls) ? "." : " — keep an eye out for it in traffic."}`}</p>
+        <h3>Money</h3>${info.street || info.reg
+          ? `<dl class="money">${info.reg ? `<div><dt>Registration cost</dt><dd>$${info.reg.toLocaleString("en-US")}</dd></div>` : ""}${info.street ? `<div><dt>Sells for when stolen</dt><dd>$${info.street.toLocaleString("en-US")}</dd></div>` : ""}</dl>
+             <p class="fine">From op.gg, which marks these as not yet confirmed by a second source. Dealership prices aren't published yet.</p>`
+          : `<p class="muted">No registration cost, sell value or dealership price has been published for this one yet.</p>`}
+        <p class="src">Sources: <a href="${esc(info.url)}" target="_blank" rel="noopener noreferrer">mygta.gg ↗</a>${info.opgg ? ` · <a href="${esc(info.opgg)}" target="_blank" rel="noopener noreferrer">op.gg ↗</a>` : ""}</p>
       </div>
       <footer>
         ${info.spot ? `<button class="btn" data-vd-map="${v.id}">Show on map</button>` : ""}
@@ -829,7 +903,7 @@
     return !has;
   }
   function refreshStandouts() {
-    STANDOUTS.forEach(addStandoutMarker);
+    STANDOUTS.forEach(addStandoutMarker); layoutClusters();
     const list = $("[data-standout-list]"); if (list) list.innerHTML = standoutRows();
     const t = $("[data-reveal-toggle]"); if (t) { t.textContent = state.reveal ? "Hide names" : "Reveal names"; t.setAttribute("aria-pressed", String(state.reveal)); }
     revealBtn.setAttribute("aria-pressed", String(state.reveal));

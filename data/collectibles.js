@@ -634,44 +634,51 @@
 
   // ----------------------------------------------------------------- build spots
   const P = window.PLACES, named = new Map();
-  for (const kind of ["regions", "counties", "neighbourhoods", "places"]) for (const p of P[kind]) named.set(p.name.toLowerCase(), p.pos);
+  for (const kind of ["regions", "counties", "neighbourhoods", "places"]) for (const p of P[kind]) named.set(p.name.toLowerCase(), { pos: p.pos, kind });
+  // How far below a printed label (map units from its centre) the first row of area pins starts,
+  // so the pins never sit on the letters. Areas with no printed label just get a small gap.
+  const GAP = { regions: 30, counties: 30, neighbourhoods: 16, places: 16, none: 8 };
   const resolve = (area) => {
     const a = ALIAS[area] || area, k = a.toLowerCase();
-    if (named.has(k)) return { pos: named.get(k), acc: "area" };
-    if (EXTRA_AREAS[a]) return { pos: EXTRA_AREAS[a], acc: "area" };
-    if (APPROX_AREAS[a]) return { pos: APPROX_AREAS[a], acc: "approx" };
+    if (named.has(k)) return { pos: named.get(k).pos, acc: "area", gap: GAP[named.get(k).kind] };
+    if (EXTRA_AREAS[a]) return { pos: EXTRA_AREAS[a], acc: "area", gap: GAP.none };
+    if (APPROX_AREAS[a]) return { pos: APPROX_AREAS[a], acc: "approx", gap: GAP.none };
     if (FEATURES[a]) return { pos: FEATURES[a], acc: "feature" };
     return null;
   };
   window.COLLECTIBLE_UNRESOLVED = [];
-  // Area-level pins are spread on rings around the area's label so they don't cover the printed name.
-  const used = new Map();
-  const ringOffset = (k) => {
-    let ring = 0, cap = 8, i = k;
-    while (i >= cap) { i -= cap; ring++; cap = 8 + ring * 6; }
-    const a = Math.PI / 2 + (i / cap) * Math.PI * 2 + ring * 0.35;
-    const rx = 30 + ring * 13, ry = 17 + ring * 10;
-    return [Math.cos(a) * rx, Math.sin(a) * ry];
-  };
+  // Area-level pins become small badges laid out in a tidy grid *under* the area's label (8 per row),
+  // never above or on it. The app collapses each grid into one count bubble when zoomed out.
+  const groups = new Map(); // "x,y" -> { anchor, gap, spots: [] }
   for (const g of window.COLLECTIBLE_GROUPS) for (const s of g.sets) {
     s.spots = {};
     if (!s.list) continue;
     for (const line of s.list.trim().split("\n")) {
       const [n, name, areaRaw, hint = ""] = line.split("|").map((x) => x.trim());
       const [area, at] = areaRaw.split("@");
-      let pos, acc;
-      if (at) { pos = at.split(",").map(Number); acc = "feature"; }
+      const spot = { area, name, hint: hint || (s.photoOnly ? "The guide shows a photo only — look around this neighbourhood." : ""), src: s.src, url: s.url };
+      if (at) { spot.pos = at.split(",").map(Number); spot.acc = "feature"; }
       else {
         const r = resolve(area);
         if (!r) { window.COLLECTIBLE_UNRESOLVED.push(`${s.id} #${n}: ${area}`); continue; }
-        if (r.acc === "feature") { pos = r.pos; acc = "feature"; }
+        spot.acc = r.acc;
+        if (r.acc === "feature") spot.pos = r.pos;
         else {
-          const key = r.pos.join(","), k = used.get(key) || 0; used.set(key, k + 1);
-          const [dx, dy] = ringOffset(k);
-          pos = [Math.round(r.pos[0] + dx), Math.round(r.pos[1] + dy)]; acc = r.acc;
+          const key = r.pos.join(",");
+          if (!groups.has(key)) groups.set(key, { anchor: r.pos, gap: r.gap, spots: [] });
+          groups.get(key).spots.push(spot);
         }
       }
-      s.spots[+n] = { pos, area, acc, name, hint: hint || (s.photoOnly ? "The guide shows a photo only — look around this neighbourhood." : ""), src: s.src, url: s.url };
+      s.spots[+n] = spot;
     }
+  }
+  const COLS = 8, SX = 16, SY = 17;
+  for (const [key, grp] of groups) {
+    const total = grp.spots.length, rows = Math.ceil(total / COLS);
+    grp.spots.forEach((spot, i) => {
+      const row = Math.floor(i / COLS), inRow = row === rows - 1 ? total - row * COLS : COLS, col = i % COLS;
+      spot.pos = [Math.round(grp.anchor[0] + (col - (inRow - 1) / 2) * SX), Math.round(grp.anchor[1] + grp.gap + row * SY)];
+      spot.cluster = key; spot.clusterAt = [grp.anchor[0], grp.anchor[1] + grp.gap];
+    });
   }
 })();

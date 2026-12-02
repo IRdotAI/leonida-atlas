@@ -26,7 +26,7 @@ node tools/serve.mjs   # then open http://localhost:5173
 | `data/places.js` | Map image and size (`MAP_INFO`), plus regions, counties, neighbourhoods and places as `[x, y]` on a 1460×2000 grid. |
 | `data/collectibles.js` | Collectible sets as compact `n \| name \| area[@x,y] \| hint` lines, resolved to map positions from the official place names. |
 | `data/vehicles.js` | One vehicle per line: `Name \| Brand \| Class`. |
-| `data/vehicle-info.js` | Per-vehicle ratings, where-to-find text, description, standout map spots and street values. |
+| `data/vehicle-info.js` | Per-vehicle ratings, where-to-find text, description, standout map spots, plus op.gg registration costs, sell values and extra ratings. |
 | `assets/leonida-map.jpg` | The base map, with its white border cropped off. `MAP_INFO.crop` says where it sits on the 1460×2000 grid, so a higher-res copy cropped the same way needs no coordinate changes. |
 
 When you hover over the map, the bottom-left corner shows `x · y` coordinates, so you can read off positions. Run `node tools/check-data.mjs` to validate your edits.
@@ -34,4 +34,4 @@ When you hover over the map, the bottom-left corner shows `x · y` coordinates, 
 **Spoiler policy:** descriptions cover geography only. Never add story, mission or character details.
 
 ---
-Map © Rockstar Games. This is a non-commercial fan project, not affiliated with or endorsed by Rockstar Games or Take-Two Interactive. The layout is inspired by gtaweb.eu. Vehicle names, ratings and notes come from mygta.gg, and street values from op.gg. Collectible locations and counts come from the PowerPyx guides, with hints rewritten in our own words.
+Map © Rockstar Games. This is a non-commercial fan project, not affiliated with or endorsed by Rockstar Games or Take-Two Interactive. The layout is inspired by gtaweb.eu. Vehicle names, ratings and notes come from mygta.gg, and registration costs, sell values and some extra ratings from op.gg. Collectible locations and counts come from the PowerPyx guides, with hints rewritten in our own words.
