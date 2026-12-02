@@ -1,5 +1,6 @@
 /*
- * Vehicles — every entry from the mygta.gg vehicle list (names, brands, classes only; spoiler-free).
+ * Vehicles — named models from the mygta.gg vehicle list (names, brands, classes only; spoiler-free).
+ * Generic placeholder entries on that list ("Taxi", "Helicopter", "Speedboat"…) are left out.
  * Format per line: "Name | Brand | Class". Brand "-" = unbranded / generic.
  * Standouts are special-livery variants; the UI hides their names behind a tap-to-reveal shield by default.
  */
@@ -25,7 +26,6 @@ Pfister Growler | Pfister | Sports
 Pfister Neon | Pfister | Sports
 Piccia Furia | Piccia | Super
 Progen Emerus | Progen | Super
-Red Sports Car | - | Sports
 Truffade Nero | Truffade | Sports`,
     "Muscle": `
 '55 Vapid Stanier | Vapid | Muscle
@@ -177,7 +177,6 @@ Maibatsu Iota | Maibatsu | Truck
 Maibatsu Mule | Maibatsu | Truck
 MTL CR5013 | MTL | Construction
 Stanley Furrow TC 2350 | Stanley | Construction
-Taxi | - | Public Transport
 TH42 Telehandler | - | Service & Utility
 Vapid Guardian TX2 | Vapid | Truck
 Whiffler Bus | Whiffler | Public Transport
@@ -186,20 +185,14 @@ Brute Stockade | Brute | Armored`,
     "Emergency": `
 '99 Interstate Stockade | Interstate | Armored
 Declasse Ambulance | Declasse | Ambulance
-MTL Pumper | MTL | Fire
-Police Cars | - | Police
-Police Helicopter | - | Police`,
+MTL Pumper | MTL | Fire`,
     "Aircraft": `
 Bottcher Duster | Bottcher | Plane
 Mammoth Dodo | Mammoth | Plane
-Banner Plane | - | Plane
-Private Jet | - | Plane
 Buckingham Volatus | Buckingham | Helicopter
-Nagasaki Sea Sparrow | Nagasaki | Helicopter
-Helicopter | - | Helicopter`,
+Nagasaki Sea Sparrow | Nagasaki | Helicopter`,
     "Boats": `
 Airgator Airboat 09 | Airgator | Airboat
-Airboat | - | Airboat
 Bombora S23 CCS | Bombora | Speedboat
 Calder CB69 | Calder | Speedboat
 Calder Marquis | Calder | Yacht & Cruiser
@@ -218,10 +211,7 @@ Seashark Hydroblast | Seashark | Jet Ski
 Seashark Sedna | Seashark | Jet Ski
 Speedophile Seashark | Speedophile | Jet Ski
 Shitzu Squalo (Ultimate Edition) | Shitzu | Speedboat
-Speeder 700 GT | Speeder | Speedboat
-Fishing Boat | - | Work Boat
-Motor Yacht | - | Yacht & Cruiser
-Speedboat | - | Speedboat`,
+Speeder 700 GT | Speeder | Speedboat`,
     "Military": `
 Hauners P-996 Lazer | Hauners | Jet`,
     "Standout": `

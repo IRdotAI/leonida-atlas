@@ -8,7 +8,7 @@
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const norm = (s) => String(s).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
   const isMobile = () => window.matchMedia("(max-width: 820px)").matches;
-  const MAP_W = 1000, MAP_H = 1200;
+  const MAP = window.MAP_INFO, MAP_W = MAP.width, MAP_H = MAP.height;
   const ll = ([x, y]) => L.latLng(-y, x);
   const xy = (latlng) => [Math.round(latlng.lng), Math.round(-latlng.lat)];
 
@@ -45,8 +45,9 @@
   };
   const KIND = {
     regions:   { label: "Regions",                 color: "#ff4f8b", icon: ICON.region },
-    districts: { label: "Vice City districts",     color: "#4da3ff", icon: ICON.district },
-    poi:       { label: "Points of interest",      color: "#2de2c9", icon: ICON.poi },
+    counties:       { label: "Counties",                 color: "#a78bfa", icon: ICON.region },
+    neighbourhoods: { label: "Vice City neighbourhoods", color: "#4da3ff", icon: ICON.district },
+    places:         { label: "Towns & landmarks",        color: "#2de2c9", icon: ICON.poi },
     custom:    { label: "My pins",                 color: "#ffd166", icon: ICON.custom },
   };
 
@@ -54,7 +55,8 @@
   const P = window.PLACES;
   const placeById = new Map();
   const regionById = new Map(P.regions.map((r) => [r.id, r]));
-  for (const kind of ["regions", "districts", "poi"]) for (const p of P[kind]) placeById.set(p.id, { ...p, kind });
+  const PLACE_KINDS = ["regions", "counties", "neighbourhoods", "places"];
+  for (const kind of PLACE_KINDS) for (const p of P[kind]) placeById.set(p.id, { ...p, kind });
 
   const SETS = [];
   for (const g of window.COLLECTIBLE_GROUPS) for (const s of g.sets) SETS.push({ ...s, group: g.name, groupId: g.id, spots: s.spots || {} });
@@ -64,7 +66,7 @@
   // Whitelist-validate any state (from localStorage or an imported file) before use.
   function sanitizeState(raw) {
     const isObj = (o) => !!o && typeof o === "object" && !Array.isArray(o);
-    const isXY = (p) => Array.isArray(p) && p.length === 2 && p.every((v) => Number.isFinite(v) && v >= -200 && v <= 1400);
+    const isXY = (p) => Array.isArray(p) && p.length === 2 && p.every((v) => Number.isFinite(v) && v >= -500 && v <= 2500);
     const ID = /^[a-z0-9-]{1,80}$/;
     const clean = defaults();
     if (!isObj(raw)) return clean;
@@ -94,17 +96,19 @@
 
   const itemKey = (setId, n) => `${setId}:${n}`;
   const isFound = (setId, n) => (state.found[setId] || []).includes(n);
-  const spotOf = (setId, n) => setById.get(setId).spots[n] || state.pins[itemKey(setId, n)] || null;
+  const dataSpot = (setId, n) => setById.get(setId).spots[n] || null;
+  const spotOf = (setId, n) => dataSpot(setId, n)?.pos || state.pins[itemKey(setId, n)] || null;
   const isUserPin = (setId, n) => !setById.get(setId).spots[n] && !!state.pins[itemKey(setId, n)];
 
   // ---------------------------------------------------------------- map
   const map = L.map("map", {
-    crs: L.CRS.Simple, minZoom: -2, maxZoom: 3, zoomSnap: 0.25, zoomDelta: 0.5, wheelPxPerZoomLevel: 90,
+    crs: L.CRS.Simple, minZoom: -3, maxZoom: 1.5, zoomSnap: 0.25, zoomDelta: 0.5, wheelPxPerZoomLevel: 90,
     attributionControl: false, zoomControl: false, maxBoundsViscosity: 0.8,
   });
   const bounds = L.latLngBounds(ll([0, MAP_H]), ll([MAP_W, 0]));
-  L.imageOverlay("assets/leonida.svg", bounds, { className: "base-map" }).addTo(map);
-  map.setMaxBounds(bounds.pad(0.25));
+  L.imageOverlay(MAP.image, bounds, { className: "base-map" }).addTo(map);
+  L.control.attribution({ position: "bottomleft", prefix: false }).addAttribution(esc(MAP.credit)).addTo(map);
+  map.setMaxBounds(bounds.pad(0.15));
   map.fitBounds(bounds, { padding: [10, 10] });
   L.control.zoom({ position: "bottomright" }).addTo(map);
 
@@ -131,34 +135,32 @@
   function placePopup(p) {
     const region = p.region ? regionById.get(p.region) : null;
     return `<div class="pop">
-      <div class="meta"><span class="tag ${p.status}">${p.status === "official" ? "official" : p.status}</span>
-      <span class="tag approx">${esc(KIND[p.kind].label.replace(/s$/, ""))}</span>${region ? `<span class="tag approx">${esc(region.name)}</span>` : ""}</div>
+      <div class="meta"><span class="tag official">official map</span>
+      <span class="tag approx">${esc(KIND[p.kind].label)}</span>${region ? `<span class="tag approx">${esc(region.name)}</span>` : ""}</div>
       <h3>${esc(p.name)}</h3><p>${esc(p.desc)}</p>
       <div class="actions"><button class="btn small" data-copy="${p.id}">Copy link</button></div></div>`;
   }
 
-  for (const p of P.regions) {
-    const m = labelMarker(p, "lbl-region").bindPopup(placePopup({ ...p, kind: "regions" }));
-    m.addTo(layerOf("regions")); markers.set(p.id, m);
-  }
-  for (const p of P.districts) {
-    const m = labelMarker(p, "lbl-district").bindPopup(placePopup({ ...p, kind: "districts" }));
-    m.addTo(layerOf("districts")); markers.set(p.id, m);
-  }
-  for (const p of P.poi) {
-    const m = L.marker(ll(p.pos), { icon: pinIcon(KIND.poi.color, ICON.poi, "poi"), title: p.name, riseOnHover: true })
-      .bindPopup(placePopup({ ...p, kind: "poi" }));
-    m.addTo(layerOf("poi")); markers.set(p.id, m);
+  const DOT = { regions: 18, counties: 14, neighbourhoods: 11, places: 11 };
+  for (const kind of PLACE_KINDS) for (const p of P[kind]) {
+    const size = DOT[kind];
+    const m = L.marker(ll(p.pos), {
+      icon: L.divIcon({ className: `dot dot-${kind}`, html: `<i style="--c:${KIND[kind].color}"></i>`, iconSize: [size, size], iconAnchor: [size / 2, size / 2], popupAnchor: [0, -size / 2] }),
+      title: p.name, riseOnHover: true, keyboard: true,
+    }).bindPopup(placePopup({ ...p, kind })).bindTooltip(esc(p.name), { direction: "top", offset: [0, -size / 2], className: "dot-tip" });
+    m.addTo(layerOf(kind)); markers.set(p.id, m);
   }
 
   // collectible markers
   function collectiblePopup(setId, n) {
-    const s = setById.get(setId), found = isFound(setId, n), user = isUserPin(setId, n);
+    const s = setById.get(setId), found = isFound(setId, n), user = isUserPin(setId, n), d = dataSpot(setId, n);
+    const accTag = user ? '<span class="tag approx">your pin</span>' : d?.acc === "exact" ? '<span class="tag seen">exact spot</span>' : '<span class="tag seen">neighbourhood</span>';
     return `<div class="pop">
-      <div class="meta"><span class="tag" style="background:color-mix(in srgb, ${s.color} 20%, transparent);color:${s.color}">${esc(s.group)}</span>
-      ${user ? '<span class="tag approx">your pin</span>' : '<span class="tag seen">verified</span>'}</div>
-      <h3>${esc(s.name)} #${n}</h3>
+      <div class="meta"><span class="tag" style="background:color-mix(in srgb, ${s.color} 20%, transparent);color:${s.color}">${esc(s.name)}</span>${accTag}</div>
+      <h3>#${n}${d?.name ? " · " + esc(d.name) : ""}</h3>
+      ${d ? `<p class="where"><b>${esc(d.area)}</b> — ${esc(d.hint)}</p>` : ""}
       <p>${found ? "Marked as found." : "Not found yet."}${user ? " Drag the pin to adjust it." : ""}</p>
+      ${d?.src ? `<p class="src">Source: ${esc(d.src)}</p>` : ""}
       <div class="actions">
         <button class="btn small ${found ? "" : "primary"}" data-toggle-found="${itemKey(setId, n)}">${found ? "Mark not found" : "Mark found"}</button>
         ${user ? `<button class="btn small" data-unpin="${itemKey(setId, n)}">Remove pin</button>` : ""}
@@ -196,7 +198,7 @@
   state.custom.forEach(addCustomMarker);
 
   // visibility
-  const ALL_LAYER_KEYS = () => ["regions", "districts", "poi", "custom", ...SETS.map((s) => s.id)];
+  const ALL_LAYER_KEYS = () => [...PLACE_KINDS, "custom", ...SETS.map((s) => s.id)];
   function applyVisibility() {
     for (const key of ALL_LAYER_KEYS()) {
       const on = !state.hidden.includes(key);
@@ -221,14 +223,13 @@
   // declutter labels at low zoom
   const syncZoomClass = () => {
     const z = map.getZoom();
-    $("#map").classList.toggle("z-far", z < -0.6);
-    $("#map").classList.toggle("z-mid", z < -0.25);
+    $("#map").classList.toggle("z-far", z < -1.1);
   };
   map.on("zoomend", syncZoomClass);
 
   // fly-to
   let pendingMove = null;
-  function focusMarker(id, zoom = 1.25) {
+  function focusMarker(id, zoom = 0.25) {
     const m = markers.get(id);
     if (!m) return false;
     const layerKey = id.includes(":") ? id.split(":")[0] : (placeById.get(id)?.kind || "custom");
@@ -256,11 +257,11 @@
   const openSets = new Set();
 
   function placeRow(p, kind) {
-    const region = p.region ? regionById.get(p.region)?.name : kind === "districts" ? "Vice City" : "";
+    const region = p.region ? regionById.get(p.region)?.name : kind === "neighbourhoods" ? "Vice City" : kind === "counties" ? "County" : "";
     return `<button class="row" data-focus="${p.id}" data-search="${esc(norm(p.name + " " + p.desc + " " + (region || "")))}" style="--c:${KIND[kind].color}">
       <span class="ico">${KIND[kind].icon}</span>
       <span class="txt"><span class="ttl">${esc(p.name)}</span><span class="sub">${esc(region || p.desc)}</span></span>
-      <span class="tag ${p.status}">${p.status}</span></button>`;
+      </button>`;
   }
   function sectionHead(key, label, extra = "") {
     return `<div class="section-head"><h2>${esc(label)}</h2>${extra}
@@ -284,10 +285,10 @@
     </div>`;
   }
   function itemHtml(s, n) {
-    const found = isFound(s.id, n), spot = spotOf(s.id, n), user = isUserPin(s.id, n), key = itemKey(s.id, n);
+    const found = isFound(s.id, n), spot = spotOf(s.id, n), user = isUserPin(s.id, n), key = itemKey(s.id, n), d = dataSpot(s.id, n);
     return `<div class="item ${found ? "found" : ""}" data-item="${key}">
         <input type="checkbox" ${found ? "checked" : ""} data-check="${key}" aria-label="${esc(s.name)} #${n} found" />
-        <button class="lbl" data-go="${key}">#${n}<small>${spot ? (user ? "your pin" : "on map") : "no spot yet"}</small></button>
+        <button class="lbl" data-go="${key}" title="${d ? esc(d.area + " — " + d.hint) : ""}">#${n}${d?.name ? " " + esc(d.name.replace(/ \(.*\)$/, "")) : ""}<small>${d ? esc(d.area) : spot ? "your pin" : "no spot yet"}</small></button>
         <button class="pin-btn ${spot ? "has" : ""}" data-pin="${key}" title="${spot ? "Show on map" : "Pin where you found it"}">${spot ? "Go" : "Pin"}</button>
       </div>`;
   }
@@ -300,8 +301,8 @@
   function renderSidebar() {
     let h = "";
     h += `<div class="section" data-section="regions">${sectionHead("regions", "Regions")}${P.regions.map((p) => placeRow(p, "regions")).join("")}</div>`;
-    h += `<div class="section" data-section="districts">${sectionHead("districts", "Vice City districts")}${P.districts.map((p) => placeRow(p, "districts")).join("")}</div>`;
-    h += `<div class="section" data-section="poi">${sectionHead("poi", "Points of interest")}${P.poi.map((p) => placeRow(p, "poi")).join("")}</div>`;
+    for (const kind of ["counties", "neighbourhoods", "places"])
+      h += `<div class="section" data-section="${kind}">${sectionHead(kind, KIND[kind].label)}${P[kind].map((p) => placeRow(p, kind)).join("")}</div>`;
     for (const g of window.COLLECTIBLE_GROUPS) {
       const total = g.sets.reduce((n, s) => n + s.count, 0), f = g.sets.reduce((n, s) => n + foundCount(s.id), 0);
       h += `<div class="section" data-section="${g.id}"><div class="section-head"><h2>${esc(g.name)}</h2><span class="mini" data-group-count="${g.id}">${f}/${total}</span></div>
@@ -389,7 +390,7 @@
     const t = e.target.closest("button, input");
     if (!t) return;
     if (t.dataset.eye) return setVisible(t.dataset.eye, state.hidden.includes(t.dataset.eye));
-    if (t.dataset.focus) return focusMarker(t.dataset.focus, placeById.get(t.dataset.focus)?.kind === "regions" ? (placeById.get(t.dataset.focus).zoom ?? 0.5) : 1.25);
+    if (t.dataset.focus) return focusMarker(t.dataset.focus, placeById.get(t.dataset.focus)?.kind === "regions" ? (placeById.get(t.dataset.focus).zoom ?? 0) : 0.25);
     if (t.dataset.expand) {
       const id = t.dataset.expand, box = $(`[data-set="${id}"]`);
       const open = !openSets.has(id);
@@ -406,7 +407,7 @@
       const now = toggleFound(setId, n, t.checked);
       toast(`${setById.get(setId).name} #${n} ${now ? "found ✓" : "unmarked"}`, 1400);
     } else if (spotOf(setId, n)) {
-      focusMarker(key, 1.5);
+      focusMarker(key, 0.5);
     } else if (t.dataset.pin) {
       startPinning({ kind: "collectible", setId, n });
     } else {
@@ -482,7 +483,7 @@
   jump.innerHTML += P.regions.map((r) => `<option value="${r.id}">${esc(r.name)}</option>`).join("") + `<option value="__all">Whole map</option>`;
   jump.addEventListener("change", () => {
     if (jump.value === "__all") map.flyToBounds(bounds, { duration: 0.8 });
-    else if (jump.value) focusMarker(jump.value, regionById.get(jump.value).zoom ?? 0.5);
+    else if (jump.value) focusMarker(jump.value, regionById.get(jump.value).zoom ?? 0);
     jump.value = "";
   });
 
@@ -662,7 +663,7 @@
       if (v === "map") setTimeout(() => map.invalidateSize(), 0);
       document.title = v === "map" ? "Leonida Atlas — Spoiler-free GTA VI Map & Vehicles" : "Vehicles · Leonida Atlas";
     }
-    if (v === "map" && arg) { const id = decodeURIComponent(arg); setTimeout(() => focusMarker(id, placeById.get(id)?.kind === "regions" ? 0.5 : 1.25), 150); }
+    if (v === "map" && arg) { const id = decodeURIComponent(arg); setTimeout(() => focusMarker(id, placeById.get(id)?.kind === "regions" ? (placeById.get(id).zoom ?? 0) : 0.25), 150); }
     if (v === "vehicles") {
       const g = arg ? decodeURIComponent(arg) : "All";
       if (g === "All" || window.VEHICLE_GROUPS.includes(g)) { vf.group = g; renderChips(); renderVehicles(); }

@@ -7,17 +7,16 @@ vm.createContext(ctx);
 for (const f of ["places", "collectibles", "vehicles"]) {
   vm.runInContext(readFileSync(new URL(`../data/${f}.js`, import.meta.url), "utf8"), ctx, { filename: `${f}.js` });
 }
-const { PLACES, COLLECTIBLE_GROUPS, VEHICLES } = ctx.window;
+const { PLACES, COLLECTIBLE_GROUPS, VEHICLES, MAP_INFO } = ctx.window;
 const errors = [];
 const ids = new Set();
-const inBounds = ([x, y]) => x >= 0 && x <= 1000 && y >= 0 && y <= 1200;
+const inBounds = ([x, y]) => x >= 0 && x <= MAP_INFO.width && y >= 0 && y <= MAP_INFO.height;
 
-for (const kind of ["regions", "districts", "poi"]) {
+for (const kind of ["regions", "counties", "neighbourhoods", "places"]) {
   for (const p of PLACES[kind]) {
     if (ids.has(p.id)) errors.push(`duplicate place id ${p.id}`);
     ids.add(p.id);
     if (!Array.isArray(p.pos) || !inBounds(p.pos)) errors.push(`bad pos for ${p.id}`);
-    if (!["official", "seen", "approx"].includes(p.status)) errors.push(`bad status for ${p.id}`);
     if (p.region && !PLACES.regions.some((r) => r.id === p.region)) errors.push(`unknown region ${p.region} on ${p.id}`);
   }
 }
@@ -26,9 +25,11 @@ for (const g of COLLECTIBLE_GROUPS) for (const s of g.sets) {
   if (ids.has(s.id)) errors.push(`duplicate id ${s.id}`);
   ids.add(s.id);
   items += s.count;
-  for (const [n, pos] of Object.entries(s.spots || {})) {
+  for (const [n, spot] of Object.entries(s.spots || {})) {
     if (+n < 1 || +n > s.count) errors.push(`${s.id}: spot #${n} out of range`);
-    if (!inBounds(pos)) errors.push(`${s.id}: spot #${n} out of bounds`);
+    if (!spot || !Array.isArray(spot.pos) || !inBounds(spot.pos)) errors.push(`${s.id}: spot #${n} bad pos`);
+    if (!["area", "exact"].includes(spot?.acc)) errors.push(`${s.id}: spot #${n} bad acc`);
+    if (!spot?.area || !spot?.hint || !spot?.src) errors.push(`${s.id}: spot #${n} missing area/hint/src`);
   }
 }
 const vids = new Set();
