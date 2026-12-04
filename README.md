@@ -4,6 +4,8 @@ An interactive, **spoiler-free** map of the State of Leonida, on a detailed in-g
 
 ## Features
 - **Two base maps.** The default is GTADB's capture of the in-game map (self-hosted tiles under `assets/tiles`, CC BY 4.0), with place names drawn by the site; the **Official** switch shows Rockstar's "Visit Leonida" map instead.
+- **In-game photos.** Pins on an exact spot show a hand-checked in-game photo from GTADB (CC BY 4.0) when one was taken within about 45 m (`data/photos.js`, `assets/photos`, rebuilt with `tools/build-photos.py` from `tools/photo-allowlist.txt`).
+- **Credits page.** Pins and cards don't link out; every source is listed on the Credits page (`#/credits`).
 - **Sidebar.** The six regions, five counties, 20 Vice City neighbourhoods and 42 towns and landmarks, all named and placed from the official map. Click any entry and the map flies to it and opens its card.
 - **Collectibles.** 25 sets with 716 items, **677 on the map — 422 at their exact in-game spot** (coordinates from gta6map.io). The rest are placed from the PowerPyx written guides and labelled *on map feature*, *in this area* or *approximate*. Tick items off as you find them. For items no source has located yet, **Pin** your own spot, and drag it to adjust.
 - **My pins.** Drop and rename your own markers.

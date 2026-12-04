@@ -89,7 +89,8 @@
       if (setById.has(setId) && /^\d+$/.test(n || "") && +n >= 1 && +n <= setById.get(setId).count && isXY(v)) clean.pins[k] = v.map(Math.round);
     }
     if (Array.isArray(raw.hidden)) clean.hidden = [...new Set(raw.hidden.filter((k) => typeof k === "string" && ID.test(k)))];
-    if (raw.v !== STATE_V && !clean.hidden.includes("ahol-street-art")) clean.hidden.push("ahol-street-art");
+    const v = Number.isInteger(raw.v) ? raw.v : 1;
+    if (v < 2 && !clean.hidden.includes("ahol-street-art")) clean.hidden.push("ahol-street-art");
     if (Array.isArray(raw.owned)) clean.owned = [...new Set(raw.owned.filter((k) => typeof k === "string" && ID.test(k)))];
     if (Array.isArray(raw.custom)) {
       const seen = new Set();
@@ -264,6 +265,25 @@
     area: ["seen", "in this area", "Pinned in the town or neighbourhood the guide names — the hint gives the exact spot."],
     approx: ["approx", "approximate", "This place isn't printed on the official map, so the pin is our best estimate."],
   };
+  // In-game photos (GTADB, CC BY 4.0, hand-checked). A pin on an exact spot shows the closest photo within ~45 m.
+  const PHOTOS = window.PHOTOS || [];
+  const M_PER_UNIT = 1 / MAP.world2grid[0][0]; // ≈ 10.5 in-game metres per grid unit
+  const PHOTO_CREDIT = "Photo: GTADB (CC BY 4.0)";
+  function nearestPhoto(pos, maxM = 45) {
+    let best = null, bd = maxM / M_PER_UNIT;
+    for (const ph of PHOTOS) { const dd = Math.hypot(ph[2][0] - pos[0], ph[2][1] - pos[1]); if (dd < bd) { bd = dd; best = ph; } }
+    return best && { ph: best, m: Math.round(bd * M_PER_UNIT) };
+  }
+  // GTADB names read "Landmark, Area[, Region]"; "?" as the landmark means an unnamed building in that area.
+  const phName = (ph) => { const n = ph[1].split(",")[0].trim(); return n === "?" ? "" : n; };
+  const phArea = (ph) => ph[1].split(",").slice(1).join(",").trim();
+  const photoFig = (ph, caption) => `<figure class="pop-photo"><img src="assets/photos/${esc(ph[0])}.jpg" alt="${esc(phName(ph) || "Street view in " + phArea(ph))}, in-game" loading="lazy" decoding="async" /><figcaption>${caption} · ${PHOTO_CREDIT}</figcaption></figure>`;
+  function nearPhotoHtml(pos, acc) {
+    if (!pos || !["exact", "feature"].includes(acc)) return "";
+    const n = nearestPhoto(pos); if (!n) return "";
+    const where = esc(phName(n.ph) || "In-game view");
+    return photoFig(n.ph, n.m <= 15 ? `${where} — right at this spot` : `${where}, about ${n.m} m from the spot`);
+  }
   const accTagHtml = (acc) => { const [cls, label, tip] = ACC[acc] || ACC.area; return `<span class="tag ${cls}" title="${esc(tip)}">${label}</span>`; };
   function collectiblePopup(setId, n) {
     const s = setById.get(setId), found = isFound(setId, n), user = isUserPin(setId, n), d = dataSpot(setId, n);
@@ -272,8 +292,8 @@
       <div class="meta"><span class="tag" style="background:color-mix(in srgb, ${s.color} 20%, transparent);color:${s.color}">${esc(s.name)}</span>${accTag}</div>
       <h3>#${n}${d?.name ? " · " + esc(d.name) : ""}</h3>
       ${d ? `<p class="where"><b>${esc(d.area)}</b>${d.hint ? " — " + esc(d.hint) : ""}</p>` : ""}
+      ${user ? "" : nearPhotoHtml(d?.pos, d?.acc)}
       <p class="state">${found ? "✓ Marked as found." : "Not found yet."}${user ? " Drag the pin to adjust it." : ""}</p>
-      ${d && (d.src || d.posSrc) ? `<p class="src">${d.posSrc ? `Spot: <a href="${esc(d.posUrl)}" target="_blank" rel="noopener noreferrer">${esc(d.posSrc)} ↗</a>` : ""}${d.posSrc && d.src ? " · " : ""}${d.src ? `${d.posSrc ? "Hint" : "Source"}: <a href="${esc(d.url)}" target="_blank" rel="noopener noreferrer">${esc(d.src)} guide ↗</a>` : ""}</p>` : ""}
       <div class="actions">
         <button class="btn small ${found ? "" : "primary"}" data-toggle-found="${itemKey(setId, n)}">${found ? "Mark not found" : "Mark found"}</button>
         ${user ? `<button class="btn small" data-unpin="${itemKey(setId, n)}">Remove pin</button>` : ""}
@@ -288,7 +308,7 @@
     const d = dataSpot(setId, n);
     const m = L.marker(d?.cluster && !user && gridPos.get(key) || ll(pos), {
       icon: (user || !d ? pinIcon : d.cluster ? badgeIcon : spotIcon)(s.color, n, isFound(setId, n) ? "found" : ""), title: `${s.name} #${n}${d?.name ? " · " + d.name : ""}${d?.area ? " — " + d.area : ""}`, draggable: user, riseOnHover: true,
-    }).bindPopup(() => collectiblePopup(setId, n), POPUP_OPTS);
+    }).bindPopup(() => collectiblePopup(setId, n), { ...POPUP_OPTS, minWidth: 260 });
     if (user) m.on("dragend", () => { state.pins[key] = xy(m.getLatLng()); save(); toast("Pin moved"); });
     m.addTo(layerOf(setId)); markers.set(key, m);
     if (wasOpen && map.hasLayer(layerOf(setId))) setTimeout(() => m.openPopup(), 0); // keep the popup open after "Mark found"
@@ -346,9 +366,8 @@
     return `<div class="pop">
       <div class="meta"><span class="tag" style="background:color-mix(in srgb, #ff9f45 20%, transparent);color:#ff9f45">★ Standout vehicle</span>${accTagHtml(sp.acc)}</div>
       <h3>${esc(standoutTitle(v))}</h3>
-      ${shown ? `<p class="where"><b>${esc(sp.area)}</b> — ${esc(info.where)}</p><p>${esc(info.desc)}</p>`
+      ${shown ? `<p class="where"><b>${esc(sp.area)}</b> — ${esc(info.where)}</p><p>${esc(info.desc)}</p>${nearPhotoHtml(sp.pos, sp.acc)}`
               : `<p class="where"><b>${esc(sp.area)}</b> — a one-off vehicle is parked around here.</p><p class="state">The name and exact spot are hidden so you can discover it yourself.</p>`}
-      <p class="src">Source: <a href="${esc(info.url)}" target="_blank" rel="noopener noreferrer">mygta.gg ↗</a></p>
       <div class="actions">${shown ? `<button class="btn small" data-veh-open="${v.id}">Vehicle details</button><button class="btn small ${owned ? "" : "primary"}" data-own-pop="${v.id}">${owned ? "In my garage ✓" : "Add to garage"}</button>`
                                     : `<button class="btn small primary" data-reveal-one="${v.id}">Reveal this one</button>`}</div></div>`;
   }
@@ -989,7 +1008,6 @@
           ? `<dl class="money">${info.reg ? `<div><dt>Registration cost</dt><dd>$${info.reg.toLocaleString("en-US")}</dd></div>` : ""}${info.street ? `<div><dt>Sells for when stolen</dt><dd>$${info.street.toLocaleString("en-US")}</dd></div>` : ""}</dl>
              <p class="fine">From op.gg, which marks these as not yet confirmed by a second source. Dealership prices aren't published yet.</p>`
           : `<p class="muted">No registration cost, sell value or dealership price has been published for this one yet.</p>`}
-        <p class="src">Sources: <a href="${esc(info.url)}" target="_blank" rel="noopener noreferrer">mygta.gg ↗</a>${info.opgg ? ` · <a href="${esc(info.opgg)}" target="_blank" rel="noopener noreferrer">op.gg ↗</a>` : ""}</p>
       </div>
       <footer>
         ${info.spot ? `<button class="btn" data-vd-map="${v.id}">Show on map</button>` : ""}
@@ -1061,15 +1079,16 @@
   let current = null;
   function route() {
     const [, view = "map", arg] = (location.hash || "#/map").split("/");
-    const v = view === "vehicles" ? "vehicles" : "map";
+    const v = ["vehicles", "credits"].includes(view) ? view : "map";
     if (v !== current) {
       current = v;
       if (v !== "map") map.closePopup();
       $("#view-map").hidden = v !== "map";
       $("#view-vehicles").hidden = v !== "vehicles";
+      $("#view-credits").hidden = v !== "credits";
       $$(".tab").forEach((t) => { const on = t.dataset.view === v; t.classList.toggle("active", on); on ? t.setAttribute("aria-current", "page") : t.removeAttribute("aria-current"); });
       if (v === "map") setTimeout(() => map.invalidateSize(), 0);
-      document.title = v === "map" ? "Leonida Atlas — Spoiler-free GTA VI Map & Vehicles" : "Vehicles · Leonida Atlas";
+      document.title = v === "map" ? "Leonida Atlas — Spoiler-free GTA VI Map & Vehicles" : v === "credits" ? "Credits · Leonida Atlas" : "Vehicles · Leonida Atlas";
     }
     if (v === "map" && arg) { const id = decodeURIComponent(arg); setTimeout(() => focusMarker(id), 150); }
     if (v === "vehicles") {
@@ -1083,6 +1102,7 @@
   const about = $("#about");
   $("#about-btn").addEventListener("click", () => about.showModal());
   about.addEventListener("click", (e) => { if (e.target === about) about.close(); });
+  about.addEventListener("click", (e) => { if (e.target.closest("[data-close-about]")) about.close(); });
   document.addEventListener("keydown", (e) => {
     const typing = /INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName);
     if (e.key === "Escape") { if (pinTarget) stopPinning(); else if (isMobile()) closeSheet(); return; }

@@ -222,6 +222,22 @@ select {
 .plabel-neighbourhoods span { font-size: 11px; font-weight: 600; color: #f3f6ff; }
 #map.base-official .plabel, #map.hide-regions .plabel-regions, #map.hide-counties .plabel-counties,
 #map.hide-places .plabel-places, #map.hide-neighbourhoods .plabel-neighbourhoods { display: none; }
+/* In-game photo inside pin popups */
+.pop-photo { margin: 8px 0 6px; }
+.pop-photo img { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; border-radius: 8px; background: rgba(255,255,255,.06); }
+.pop-photo figcaption { margin-top: 4px; font-size: 11px; color: var(--dim); line-height: 1.35; }
+.pop-photo figcaption a { color: var(--muted); }
+/* Credits page */
+.credits-view { overflow-y: auto; }
+.credits-inner { max-width: 980px; margin: 0 auto; padding: 32px 20px 48px; }
+.credits-inner h1 { font: 800 30px/1.1 var(--display); margin: 0 0 8px; }
+.credits-inner .lead { color: var(--muted); margin: 0 0 22px; max-width: 640px; }
+.credit-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }
+.credit { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; }
+.credit h2 { font: 700 17px/1.2 var(--display); margin: 0 0 6px; }
+.credit p { color: var(--muted); font-size: 14px; line-height: 1.5; margin: 0 0 10px; }
+.credit a { color: var(--teal); font-weight: 600; font-size: 13px; }
+.credits-inner .fine { margin-top: 24px; color: var(--dim); font-size: 12px; }
 /* Base map switch (in-game / official) */
 .base-switch { display: inline-flex; background: rgba(11,15,29,.88); border: 1px solid var(--line-2); border-radius: 10px; padding: 3px; gap: 2px; box-shadow: var(--shadow); flex: none; }
 .base-switch button { appearance: none; border: 0; background: transparent; color: var(--muted, #aab); font: 600 12px/1 var(--font); padding: 7px 10px; border-radius: 7px; cursor: pointer; }

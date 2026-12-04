@@ -16,7 +16,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
   <!-- Leaflet is self-hosted (vendor/leaflet, BSD-2-Clause) so a slow CDN can't hold the page blank. -->
   <link rel="stylesheet" href="vendor/leaflet/leaflet.css" />
-  <link rel="stylesheet" href="styles.css?v=9" />
+  <link rel="stylesheet" href="styles.css?v=11" />
   <link rel="preload" as="image" href="assets/leonida-map-preview.jpg" />
   <link rel="preload" as="script" href="vendor/leaflet/leaflet.js" />
 </head>
@@ -33,6 +33,8 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zm0 2.2 6 2v11.6l-6-2V6.2z"/></svg>Map</a>
       <a href="#/vehicles" class="tab" data-view="vehicles">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 11l1.6-4.2A2 2 0 0 1 8.5 5.5h7a2 2 0 0 1 1.9 1.3L19 11a2 2 0 0 1 2 2v4h-2a2 2 0 1 1-4 0H9a2 2 0 1 1-4 0H3v-4a2 2 0 0 1 2-2zm2.2 0h9.6l-1.2-3.5H8.4L7.2 11z"/></svg>Vehicles</a>
+      <a href="#/credits" class="tab" data-view="credits">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.9 6.3 6.9.7-5.2 4.6 1.5 6.8L12 17l-6.1 3.4 1.5-6.8L2.2 9l6.9-.7z"/></svg>Credits</a>
     </nav>
     <div class="top-actions">
       <span class="badge-safe" title="This site contains no story, mission or character spoilers">
@@ -97,6 +99,25 @@
       </div>
     </section>
 
+    <!-- ============ CREDITS VIEW ============ -->
+    <section id="view-credits" class="view credits-view" aria-label="Credits" hidden>
+      <div class="credits-inner">
+        <h1>Credits</h1>
+        <p class="lead">Leonida Atlas is built from the work of these people and sites. Pins and cards don't link out; every source is listed here instead.</p>
+        <div class="credit-grid">
+          <article class="credit"><h2>Rockstar Games</h2><p>Grand Theft Auto VI, the State of Leonida and both maps. The <i>Official</i> map is Rockstar's promotional “Visit Leonida” map. Map © Rockstar Games.</p><a href="https://www.rockstargames.com/VI" target="_blank" rel="noopener noreferrer">rockstargames.com</a></article>
+          <article class="credit"><h2>GTADB</h2><p>The <i>In-game</i> map tiles and the in-game photos on pins, by gtadb.org and all contributors. Shared under CC BY 4.0; photos resized by us.</p><a href="https://map.gtadb.org" target="_blank" rel="noopener noreferrer">map.gtadb.org</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></article>
+          <article class="credit"><h2>gta6map.io</h2><p>In-game coordinates for the 422 collectibles shown at their exact spot.</p><a href="https://gta6map.io" target="_blank" rel="noopener noreferrer">gta6map.io</a></article>
+          <article class="credit"><h2>PowerPyx</h2><p>Collectible lists, names, counts and location hints (hints rewritten in our own words).</p><a href="https://www.powerpyx.com" target="_blank" rel="noopener noreferrer">powerpyx.com</a></article>
+          <article class="credit"><h2>mygta.gg</h2><p>Vehicle names, brands and classes, ratings, descriptions, where-to-find notes and standout vehicle spots (rewritten without story details).</p><a href="https://mygta.gg" target="_blank" rel="noopener noreferrer">mygta.gg</a></article>
+          <article class="credit"><h2>op.gg</h2><p>Registration costs, sell values when stolen and some extra vehicle ratings (op.gg marks the money figures as not yet confirmed by a second source).</p><a href="https://op.gg" target="_blank" rel="noopener noreferrer">op.gg</a></article>
+          <article class="credit"><h2>gtaweb.eu</h2><p>Inspiration for the sidebar-and-map layout.</p><a href="https://gtaweb.eu" target="_blank" rel="noopener noreferrer">gtaweb.eu</a></article>
+          <article class="credit"><h2>Software &amp; fonts</h2><p>Leaflet map library (BSD-2-Clause, self-hosted). Inter and Outfit fonts via Google Fonts (SIL Open Font License).</p><a href="https://leafletjs.com" target="_blank" rel="noopener noreferrer">leafletjs.com</a> · <a href="https://fonts.google.com" target="_blank" rel="noopener noreferrer">fonts.google.com</a></article>
+        </div>
+        <p class="fine">Unofficial fan project, not affiliated with or endorsed by Rockstar Games or Take-Two Interactive. Grand Theft Auto and related names are trademarks of their respective owners. Made by RdotA.</p>
+      </div>
+    </section>
+
     <!-- ============ VEHICLES VIEW ============ -->
     <section id="view-vehicles" class="view" aria-label="Vehicle catalogue" hidden>
       <div class="veh-head">
@@ -150,13 +171,14 @@
         <ul>
           <li><b>Maps.</b> The default <i>In-game</i> map is GTADB's capture of the in-game map (map.gtadb.org, shared under CC BY 4.0; map © Rockstar Games). It zooms down to single buildings and has no printed names, so the place names on it are drawn by this site. The <i>Official</i> switch shows Rockstar's promotional “Visit Leonida” map instead (© Rockstar Games) — an illustration that isn't fully to scale, so pins can sit slightly off on it.</li>
           <li><b>Places.</b> Every region, county, neighbourhood, town and landmark name in the sidebar is printed on the official map; we placed them on the in-game map by lining the two maps' coastlines up.</li>
-          <li><b>Collectible locations.</b> 422 items sit on their <i>exact spot</i>: gta6map.io publishes in-game coordinates for them, so on the in-game map they land on the exact spot. Item names and hints come from the PowerPyx GTA 6 guides, rewritten in our own words; each popup links its sources. Items gta6map.io doesn't cover yet use the guide's description and are labelled
+          <li><b>Collectible locations.</b> 422 items sit on their <i>exact spot</i>: gta6map.io publishes in-game coordinates for them, so on the in-game map they land on the exact spot. Item names and hints come from the PowerPyx GTA 6 guides, rewritten in our own words. Items gta6map.io doesn't cover yet use the guide's description and are labelled
             <i>on map feature</i> (pinned on a feature printed on the official map),
             <i>in this area</i> (in the town or neighbourhood the guide names — the hint gives the exact spot) or
             <i>approximate</i> (the place isn't printed on the official map). Where no source has located an item yet, there's no pin — tap <b>Pin</b> to mark it yourself.</li>
           <li><b>Collectible counts</b> follow community tracking (PowerPyx) and may change with game updates.</li>
           <li><b>Vehicles</b> — names and classes from the community catalogue at mygta.gg. Ratings, descriptions and where-to-find notes are from the mygta.gg vehicle pages, rewritten without story details. Registration costs, sell values when stolen and a few extra ratings come from op.gg where listed (op.gg marks the money figures as not yet confirmed by a second source). Silhouettes show the vehicle type; there are no official photos.</li>
-          <li>The sidebar-and-map layout is inspired by gtaweb.eu.</li>
+          <li><b>In-game photos</b> on some pins are from GTADB (CC BY 4.0), each one checked by hand.</li>
+          <li>Every source is listed on the <a href="#/credits" data-close-about>Credits</a> page.</li>
         </ul>
         <p class="fine">Unofficial fan project, not affiliated with or endorsed by Rockstar Games or Take-Two Interactive. Grand Theft Auto and related names are trademarks of their respective owners.</p>
       </div>
@@ -170,12 +192,13 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script src="vendor/leaflet/leaflet.js"></script>
-  <script src="data/places.js?v=9"></script>
-  <script src="data/tile-index.js?v=9"></script>
-  <script src="data/exact-spots.js?v=9"></script>
-  <script src="data/collectibles.js?v=9"></script>
-  <script src="data/vehicles.js?v=9"></script>
-  <script src="data/vehicle-info.js?v=9"></script>
-  <script src="app.js?v=9"></script>
+  <script src="data/places.js?v=11"></script>
+  <script src="data/tile-index.js?v=11"></script>
+  <script src="data/photos.js?v=11"></script>
+  <script src="data/exact-spots.js?v=11"></script>
+  <script src="data/collectibles.js?v=11"></script>
+  <script src="data/vehicles.js?v=11"></script>
+  <script src="data/vehicle-info.js?v=11"></script>
+  <script src="app.js?v=11"></script>
 </body>
 </html>
