@@ -363,6 +363,11 @@ select {
   color: var(--art, color-mix(in srgb, var(--c) 70%, #fff));
 }
 .vcard .art svg { width: 92px; height: 56px; filter: drop-shadow(0 6px 10px rgba(0,0,0,.4)); }
+.vcard .art.has-img { height: 128px; }
+.vcard .art img.car { max-width: 86%; max-height: 90px; object-fit: contain; margin-top: 10px; filter: drop-shadow(0 10px 12px rgba(0,0,0,.55)); }
+.brand-logo { position: absolute; left: 8px; top: 8px; width: 30px; height: 30px; object-fit: contain; padding: 3px; border-radius: 8px; background: rgba(255,255,255,.92); box-shadow: 0 2px 6px rgba(0,0,0,.35); z-index: 1; }
+.vcard .yr.after-logo { left: 46px; top: 13px; }
+.vcard.standout:has(.art.has-img)::before { top: 104px; }
 .vcard .yr { position: absolute; left: 10px; top: 10px; font: 800 12px/1 var(--display); padding: 4px 7px; border-radius: 7px; background: rgba(0,0,0,.35); color: #fff; }
 .vcard .meta { padding: 10px 12px 12px; display: grid; gap: 4px; }
 .vcard .name { font-weight: 700; font-size: 14px; line-height: 1.25; }
@@ -459,6 +464,10 @@ kbd { font: 600 11px ui-monospace, monospace; padding: 2px 6px; border-radius: 5
 .veh-modal header > div:nth-child(2) { flex: 1; min-width: 0; }
 .vd-art { width: 96px; height: 64px; flex: none; display: grid; place-items: center; border-radius: 12px; background: var(--panel-2); color: var(--art); }
 .vd-art svg { width: 84px; height: 52px; }
+.vd-art { position: relative; }
+.vd-art.has-img { width: 200px; height: 112px; background: radial-gradient(110% 90% at 50% 115%, color-mix(in srgb, var(--art) 35%, transparent), transparent 70%), var(--panel-2); }
+.vd-art img.car { max-width: 92%; max-height: 96px; object-fit: contain; filter: drop-shadow(0 8px 10px rgba(0,0,0,.5)); }
+.vd-art .brand-logo { width: 26px; height: 26px; left: 6px; top: 6px; }
 .veh-modal .eyebrow { margin: 0 0 4px; font-size: 11px; font-weight: 700; letter-spacing: .5px; text-transform: uppercase; color: var(--orange); }
 .veh-modal .brand { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
 .vd-body { padding: 4px 20px 12px; max-height: 60vh; overflow-y: auto; color: #cfd5ea; }

@@ -653,12 +653,34 @@
   // Exact in-game positions (data/exact-spots.js, from gta6map.io) win over guide-area estimates.
   const EX = window.EXACT_SPOTS || { sets: {}, added: {} };
   const EXACT_SRC = { posSrc: "gta6map.io", posUrl: "https://gta6map.io/" };
+  // Where-to-look hints for items that only have an exact spot, rewritten from the IGN GTA 6 guide.
+  // Matched to our (gta6map.io) numbering through the named landmark next to each one, so numbers differ from IGN's.
+  const ADDED_HINTS = {
+    "no-flusher-tags": {
+      1: "Painted on the sidewalk on Grape St, outside Jollies.",
+      2: "On the sidewalk at Seaview Blvd and Shore Dr, outside the Hathaway Apartments.",
+      3: "On the sidewalk at Koko Blvd and the Admiral Causeway, by the Luxx Artemis Heights building.",
+      4: "On the sidewalk at Shore Dr and Huevo St, outside the Banana Hole bar.",
+      5: "On the sidewalk on Huevo St, outside the Bean Machine coffee shop.",
+      6: "On Portside Ln, where it curves round a blue-and-white apartment block.",
+      7: "On the sidewalk by the cul-de-sac off Harborside Ave, at the Maritime Court apartments.",
+      8: "On the sidewalk at D St and Atlantic Ave, outside Fuji Kitchen.",
+      9: "On the sidewalk on Barlow St near the shore, by the Sea Scoop Cafe.",
+      10: "On the sidewalk at Oleander Blvd and SW 4th St, outside Hotel Sapphire.",
+      11: "On the sidewalk along Shore Dr, outside Positano Towers.",
+      12: "On the sidewalk near Northside Ave, in front of the Wash Haus.",
+      13: "On the sidewalk of a side road off Shorebeach Rd, by the High Tide Hotel.",
+      14: "On the sidewalk on Mariposa Ave, by a tan-and-teal apartment block.",
+      15: "On the sidewalk on Cabega St, by the Tootsie Katz shop.",
+    },
+  };
   for (const g of window.COLLECTIBLE_GROUPS) for (const s of g.sets) {
     s.spots = {};
     const exact = EX.sets[s.id] || {};
     for (const [n, name, area, pos] of EX.added[s.id] || []) {
       // items the guide hasn't published yet but whose exact spot is known
-      s.spots[n] = { area, name, hint: "", pos, acc: "exact", ...EXACT_SRC, src: "", url: "" };
+      const hint = ADDED_HINTS[s.id]?.[n] || "";
+      s.spots[n] = { area, name, hint, pos, acc: "exact", ...EXACT_SRC, src: hint ? "IGN" : "", url: "" };
     }
     if (!s.list) continue;
     for (const line of s.list.trim().split("\n")) {

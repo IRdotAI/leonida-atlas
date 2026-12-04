@@ -904,6 +904,15 @@
     "Public Transport": "bus", Armored: "armored", Ambulance: "ambulance", Fire: "fire", Plane: "plane", Helicopter: "heli", Airboat: "airboat",
     Speedboat: "speedboat", "Yacht & Cruiser": "yacht", "Work Boat": "workboat", "Kayak & Paddle": "kayak", "Jet Ski": "jetski", Jet: "jet",
   };
+  // In-game renders (vehicle collection, © Rockstar Games) with the backdrop removed, and manufacturer logos.
+  // Hidden standouts keep the silhouette so the livery isn't given away.
+  const VIMG = window.VEHICLE_IMAGES || { cars: [], brands: [] };
+  const hasCarImg = new Set(VIMG.cars), hasBrandImg = new Set(VIMG.brands);
+  const brandSlug = (b) => String(b).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  const carArt = (v, veiled = false) => !veiled && hasCarImg.has(v.id)
+    ? `<img class="car" src="assets/vehicles/${v.id}.webp" alt="${esc(v.name)}" loading="lazy" decoding="async" />` : silFor(v);
+  const brandLogo = (v, veiled = false) => !veiled && v.brand && hasBrandImg.has(brandSlug(v.brand))
+    ? `<img class="brand-logo" src="assets/brands/${brandSlug(v.brand)}.png" alt="${esc(v.brand)}" title="${esc(v.brand)}" loading="lazy" />` : "";
   const silFor = (v) => (/boomazoom|fan-e|nimbe|ragno/i.test(v.name) ? SIL.scooter : SIL[SIL_BY_CLASS[v.cls]] || SIL.truck);
 
   // Variants that share a model name (e.g. '65 / '67 Dominator, '20 / '80 Impaler, Ultimate Edition Cheetah) get a label that says how they differ.
@@ -942,7 +951,7 @@
     const quick = veiled ? "" : sp != null ? `<div class="quick"><span>Speed <b>${sp}</b></span><span>Accel <b>${ac}</b></span>${info.reg ? `<span>Reg. <b>$${info.reg.toLocaleString("en-US")}</b></span>` : ""}${info.spot ? '<span class="on-map">★ on map</span>' : ""}</div>` : `<div class="quick muted">${info.reg ? `<span>Reg. <b>$${info.reg.toLocaleString("en-US")}</b></span>` : "<span>Not rated yet</span>"}${info.spot ? '<span class="on-map">★ on map</span>' : ""}</div>`;
     return `<article class="vcard ${v.standout ? "standout" : ""} ${veiled ? "veiled" : ""}" style="--c:${GROUP_COLOR[v.group]};--art:hsl(${hueOf(v)} 85% 68%)">
       ${veiled ? "" : `<button class="card-open" data-veh-open="${v.id}" aria-label="Details for ${esc(v.name)}"></button>`}
-      <div class="art">${silFor(v)}${yr ? `<span class="yr">'${yr}</span>` : ""}</div>
+      <div class="art ${!veiled && hasCarImg.has(v.id) ? "has-img" : ""}">${brandLogo(v, veiled)}${carArt(v, veiled)}${yr ? `<span class="yr ${brandLogo(v, veiled) ? "after-logo" : ""}">'${yr}</span>` : ""}</div>
       <button class="garage-btn" data-own="${v.id}" aria-pressed="${owned}" aria-label="${veiled ? "Standout vehicle" : esc(v.name)}: ${owned ? "remove from" : "add to"} my garage" title="${owned ? "In your garage" : "Add to my garage"}">${ICON.garage}</button>
       <div class="meta">
         <div class="name">${veiled ? "Hidden standout" : esc(name)}</div>
@@ -997,7 +1006,7 @@
       ? `<dl class="stats">${info.stats.map((s) => `<div><dt>${s.label}</dt><dd><span class="bar"><i style="width:${(s.value ?? 0) * 10}%"></i></span><b>${s.value ?? "?"}</b></dd></div>`).join("")}</dl>
          <p class="fine">Ratings out of 10 from the in-game garage menu, as listed on ${info.statsSrc}.</p>`
       : `<p class="muted">Neither mygta.gg nor op.gg lists garage ratings for this one yet${/Boat|Speedboat|Yacht|Jet Ski|Kayak|Airboat|Plane|Jet|Helicopter|Construction|Bicycle/.test(v.cls) ? " — so far they only rate road vehicles, so most boats, aircraft and work machines have none" : ""}.</p>`;
-    return `<header><div class="vd-art" style="--art:hsl(${hueOf(v)} 85% 68%)">${silFor(v)}</div>
+    return `<header><div class="vd-art ${hasCarImg.has(v.id) ? "has-img" : ""}" style="--art:hsl(${hueOf(v)} 85% 68%)">${brandLogo(v)}${carArt(v)}</div>
         <div><p class="eyebrow">${v.standout ? "★ Standout · " : esc(v.group) + " · "}${esc(v.cls)}</p><h2 id="vd-title">${esc(v.name)}</h2>
         <p class="brand">${esc(v.brand || "Generic")}${note ? ` · <span class="variant">${esc(note)}</span>` : ""}</p></div>
         <button class="icon-btn" data-vd-close aria-label="Close">✕</button></header>
