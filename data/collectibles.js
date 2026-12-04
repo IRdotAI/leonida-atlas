@@ -22,7 +22,7 @@
     "South Leonard County": [864, 869], "Little Hardin Island": [1130, 495],
     "Casanova Island": [1162, 948], "Vespucci Island": [1131, 973], "Rialto Islands": [1119, 934],
     "Waxman Island": [1123, 1066], "Catalan Key": [1064, 1284], "Oldby Island": [1221, 916],
-    "Washington Island": [1211, 862], "Salton Memorial Island": [1143, 995], "Peacock Estates": [964, 1316],
+    "Washington Island": [1211, 862], "Salton Memorial Island": [1147.6, 990.8], "Peacock Estates": [964, 1316],
     "Lake Tallaloko": [920, 407], "Tallaloko": [885, 365], "Three Toe Lake": [699, 1107],
     "Capri Sound": [317, 1013], "Nehrling River": [554, 1107], "Bobcat Bight": [404, 1184], "Tola Bay": [505, 1273],
     "Tortoise Lake": [455, 1038], "Pelican River": [684, 1394], "Gullet Marsh": [727, 1427], "Wetman Bay": [660, 1504],
@@ -35,8 +35,8 @@
   };
   // Features printed on the official map that hints refer to — items here are pinned on the feature itself.
   const FEATURES = {
-    "Fleeca Field": [928, 975], "Sahara Arena": [1054, 1036], "Vice City Oceanarium": [1080, 1229], "Courtland Park": [1045, 1256],
-    "Vice Dock": [1068, 1057], "Thrillbilly Mud Club": [702, 628], "Ambrosia Raceway Park": [794, 608], "Howe Dairy": [634, 755],
+    "Fleeca Field": [928, 975], "Sahara Arena": [1054, 1036], "Vice City Oceanarium": [1078.7, 1228.2], "Courtland Park": [1045, 1256],
+    "Vice Dock": [1069.6, 1058.3], "Thrillbilly Mud Club": [703.2, 628], "Ambrosia Raceway Park": [794, 608], "Howe Dairy": [634, 755],
     "Tucker's Citrus Farms": [695, 762], "Father Scrumpy's Red Apple Orchard": [509, 580], "Leonida State Prison": [586, 920],
     "Boone Speedway": [801, 1396], "Paradise RV Park": [688, 1359], "Cellerica": [953, 815], "Mount Hailes Country Club": [969, 545],
     "Tallaloko Lakeside Resort": [885, 365], "Three Toe Lake": [699, 1107], "VCIA": [826, 1140], "Gellhorn Raceway": [437, 871],
