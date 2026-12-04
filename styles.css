@@ -148,7 +148,16 @@ select {
   display: flex; align-items: center; gap: 8px; padding: 10px 8px 6px; position: sticky; top: -6px; z-index: 2;
   background: var(--panel);
 }
-.section-head h2 { margin: 0; font: 700 12px/1.2 var(--font); letter-spacing: 0.4px; color: var(--muted); flex: 1; }
+.section-head h2 { margin: 0; font: 700 12px/1.2 var(--font); letter-spacing: 0.4px; color: var(--muted); flex: 1; min-width: 0; }
+.sec-toggle { appearance: none; background: none; border: 0; padding: 4px 4px 4px 0; margin: -4px 0; width: 100%; display: flex; align-items: center; gap: 4px;
+  font: inherit; letter-spacing: inherit; color: inherit; text-align: left; cursor: pointer; border-radius: 6px; }
+.sec-toggle:hover { color: var(--text); }
+.sec-toggle:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.sec-toggle .caret { width: 14px; height: 14px; transform: rotate(90deg); margin-left: -4px; }
+.section.collapsed .sec-toggle .caret { transform: none; }
+.sec-n { font-weight: 600; font-size: 11px; color: var(--dim); margin-left: 4px; }
+#layer-list:not(.searching) .section.collapsed > :not(.section-head) { display: none; }
+#layer-list.searching .sec-toggle .caret { transform: rotate(90deg); }
 .section-head .mini { font-size: 11px; color: var(--dim); }
 
 .row {

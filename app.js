@@ -26,7 +26,7 @@
   // v2: AHOL Street Art (photo-only, neighbourhood-level pins) is hidden by default — also for returning visitors
   // whose saved state predates that default; they can switch it back on and it then stays on.
   const STATE_V = 2;
-  const defaults = () => ({ v: STATE_V, found: {}, pins: {}, hidden: ["ahol-street-art"], owned: [], custom: [], reveal: false, base: "ingame" });
+  const defaults = () => ({ v: STATE_V, found: {}, pins: {}, hidden: ["ahol-street-art"], owned: [], custom: [], reveal: false, base: "ingame", collapsed: ["regions", "counties", "neighbourhoods", "places"] });
   let state = defaults();
   try {
     const raw = localStorage.getItem(STORE_KEY);
@@ -101,6 +101,7 @@
     }
     clean.reveal = raw.reveal === true;
     clean.base = raw.base === "official" ? "official" : "ingame";
+    if (Array.isArray(raw.collapsed)) clean.collapsed = [...new Set(raw.collapsed.filter((k) => typeof k === "string" && ID.test(k)))];
     return clean;
   }
   state = sanitizeState(state);
@@ -127,7 +128,7 @@
   const ZO = 1.5;
   const MAX_Z = { ingame: 7, official: 1.25 + ZO }; // in-game: tiles go to 2 px/m (z6), one step of overzoom on top
   const map = L.map("map", {
-    crs: CRS, minZoom: -3 + ZO, maxZoom: MAX_Z[state.base], zoomSnap: 0.25, zoomDelta: 0.5, wheelPxPerZoomLevel: 90,
+    crs: CRS, minZoom: -2 + ZO, maxZoom: MAX_Z[state.base], zoomSnap: 0.25, zoomDelta: 0.5, wheelPxPerZoomLevel: 90,
     attributionControl: false, zoomControl: false, maxBoundsViscosity: 0.8,
   });
   const bounds = L.latLngBounds(ll([0, MAP_H]), ll([MAP_W, 0]));
@@ -157,7 +158,7 @@
   });
   const tileZooms = Object.keys(TI).map(Number);
   const ingameLayer = new IngameTiles(MAP.tiles, {
-    minNativeZoom: Math.min(...tileZooms), maxNativeZoom: Math.max(...tileZooms), maxZoom: MAX_Z.ingame,
+    minNativeZoom: Math.min(...tileZooms), maxNativeZoom: Math.max(...tileZooms), minZoom: -3 + ZO, maxZoom: MAX_Z.ingame, // minZoom: keep drawing (scaled-down level-0 tiles) when zoomed right out
     tileSize: 256, noWrap: true, keepBuffer: 3, className: "base-map ingame", attribution: MAP.tilesCredit,
   });
   ingameLayer.on("load", mapReady);
@@ -423,7 +424,7 @@
     el.classList.toggle("z-mid", z >= -1.1 + ZO && z < -0.25 + ZO);
     el.classList.toggle("z-near", z >= Z_NEAR);
     // our in-game labels: big names zoomed out, small ones zoomed in
-    el.classList.toggle("hide-counties", z >= 3);
+    el.classList.toggle("hide-counties", z >= 3 || z < 0.25);
     el.classList.toggle("hide-regions", z >= 4.5);
     el.classList.toggle("hide-places", z < 0.25);
     el.classList.toggle("hide-neighbourhoods", z < 1.5);
@@ -503,8 +504,12 @@
       <span class="txt"><span class="ttl">${esc(p.name)}</span><span class="sub">${esc(region || p.desc)}</span></span>
       </button>`;
   }
-  function sectionHead(key, label, extra = "") {
-    return `<div class="section-head"><h2>${esc(label)}</h2>${extra}
+  // Every sidebar section folds: its heading is a button (caret + name + how many entries), the eye stays separate.
+  const isCollapsed = (id) => state.collapsed.includes(id);
+  const secOpen = (id) => `<div class="section${isCollapsed(id) ? " collapsed" : ""}" data-section="${id}">`;
+  const secTitle = (id, label, n = "") => `<h2><button class="sec-toggle" data-collapse="${id}" aria-expanded="${!isCollapsed(id)}">${ICON.caret}<span>${esc(label)}</span>${n !== "" ? `<span class="sec-n">${n}</span>` : ""}</button></h2>`;
+  function sectionHead(key, label, extra = "", n = "") {
+    return `<div class="section-head">${secTitle(key, label, n)}${extra}
       <button class="eye" data-eye="${key}" data-label="${esc(label)}"></button></div>`;
   }
   function foundCount(setId) { return (state.found[setId] || []).length; }
@@ -562,17 +567,16 @@
 
   function renderSidebar() {
     let h = "";
-    h += `<div class="section" data-section="regions">${sectionHead("regions", "Regions")}${P.regions.map((p) => placeRow(p, "regions")).join("")}</div>`;
-    for (const kind of ["counties", "neighbourhoods", "places"])
-      h += `<div class="section" data-section="${kind}">${sectionHead(kind, KIND[kind].label)}${P[kind].map((p) => placeRow(p, kind)).join("")}</div>`;
+    for (const kind of ["regions", "counties", "neighbourhoods", "places"])
+      h += `${secOpen(kind)}${sectionHead(kind, kind === "regions" ? "Regions" : KIND[kind].label, "", P[kind].length)}${P[kind].map((p) => placeRow(p, kind)).join("")}</div>`;
     for (const g of window.COLLECTIBLE_GROUPS) {
       const total = g.sets.reduce((n, s) => n + s.count, 0), f = g.sets.reduce((n, s) => n + foundCount(s.id), 0);
-      h += `<div class="section" data-section="${g.id}"><div class="section-head"><h2>${esc(g.name)}</h2><span class="mini" data-group-count="${g.id}">${f}/${total}</span></div>
+      h += `${secOpen(g.id)}<div class="section-head">${secTitle(g.id, g.name)}<span class="mini" data-group-count="${g.id}">${f}/${total}</span></div>
         ${g.sets.map(setBlock).join("")}</div>`;
     }
-    h += `<div class="section" data-section="standouts">${sectionHead("standouts", "Standout vehicles", `<button class="mini-btn" data-reveal-toggle aria-pressed="${state.reveal}">${state.reveal ? "Hide names" : "Reveal names"}</button>`)}
+    h += `${secOpen("standouts")}${sectionHead("standouts", "Standout vehicles", `<button class="mini-btn" data-reveal-toggle aria-pressed="${state.reveal}">${state.reveal ? "Hide names" : "Reveal names"}</button>`, STANDOUTS.length)}
       <div data-standout-list>${standoutRows()}</div></div>`;
-    h += `<div class="section" data-section="custom">${sectionHead("custom", "My pins")}<div data-custom-list>${customListHtml()}</div></div>`;
+    h += `${secOpen("custom")}${sectionHead("custom", "My pins")}<div data-custom-list>${customListHtml()}</div></div>`;
     h += `<p class="no-results" id="no-results" hidden>Nothing matches your search.</p>`;
     listEl.innerHTML = h;
     applyVisibility();
@@ -655,6 +659,7 @@
       if (!sec.hidden) any = true;
     }
     $("#no-results").hidden = any;
+    listEl.classList.toggle("searching", !!q);
     // open sets that match through their items; restore the rest
     for (const s of SETS) {
       const box = $(`[data-set="${s.id}"]`); if (!box) continue;
@@ -681,6 +686,15 @@
     if (!t) return;
     if (t.dataset.eye) return setVisible(t.dataset.eye, state.hidden.includes(t.dataset.eye));
     if (t.hasAttribute("data-reveal-toggle")) return setReveal(!state.reveal);
+    if (t.dataset.collapse) {
+      const id = t.dataset.collapse, fold = !isCollapsed(id);
+      state.collapsed = state.collapsed.filter((k) => k !== id);
+      if (fold) state.collapsed.push(id);
+      save();
+      t.closest(".section").classList.toggle("collapsed", fold);
+      t.setAttribute("aria-expanded", String(!fold));
+      return;
+    }
     if (t.dataset.focus) return focusMarker(t.dataset.focus);
     if (t.dataset.expand) {
       const id = t.dataset.expand, box = $(`[data-set="${id}"]`);
