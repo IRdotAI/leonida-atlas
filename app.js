@@ -196,7 +196,9 @@
 
   const layers = {}; // key -> L.LayerGroup
   const markers = new Map(); // id -> marker
-  const gridPos = new Map(); // marker key -> latlng it was last laid out at in an area grid (kept when a marker is rebuilt)
+  // marker key -> { at, off } from the last area-grid layout (kept when a marker is rebuilt). Grid badges sit *on*
+  // the place's own point and are shifted by a fixed pixel offset, so they stay glued to the name while zooming.
+  const gridPos = new Map();
   const layerOf = (key) => (layers[key] ||= L.layerGroup());
 
   function labelMarker(p, cls) {
@@ -214,8 +216,8 @@
   }
   // Area-level collectibles are round number badges that hang *below* their point (anchor at the top edge),
   // so a grid of them under a place name never reaches up over the printed letters.
-  function badgeIcon(color, n, extra = "") {
-    return L.divIcon({ className: `pin badge ${extra}`, html: `<b style="--c:${color}">${n}</b>`, iconSize: [18, 18], iconAnchor: [9, 0], popupAnchor: [0, -2] });
+  function badgeIcon(color, n, extra = "", [dx, dy] = [0, 0]) {
+    return L.divIcon({ className: `pin badge ${extra}`, html: `<b style="--c:${color}">${n}</b>`, iconSize: [18, 18], iconAnchor: [9 - dx, -dy], popupAnchor: [dx, dy - 2] });
   }
   // Exact / on-feature spots: a small dot centred on the spot itself (much less of the printed map hidden than a tall pin).
   function spotIcon(color, n, extra = "") {
@@ -306,8 +308,9 @@
     if (!pos) return;
     const s = setById.get(setId), user = isUserPin(setId, n);
     const d = dataSpot(setId, n);
-    const m = L.marker(d?.cluster && !user && gridPos.get(key) || ll(pos), {
-      icon: (user || !d ? pinIcon : d.cluster ? badgeIcon : spotIcon)(s.color, n, isFound(setId, n) ? "found" : ""), title: `${s.name} #${n}${d?.name ? " · " + d.name : ""}${d?.area ? " — " + d.area : ""}`, draggable: user, riseOnHover: true,
+    const g = d?.cluster && !user ? gridPos.get(key) : null;
+    const m = L.marker(g ? g.at : ll(pos), {
+      icon: (user || !d ? pinIcon : d.cluster ? badgeIcon : spotIcon)(s.color, n, isFound(setId, n) ? "found" : "", g?.off), title: `${s.name} #${n}${d?.name ? " · " + d.name : ""}${d?.area ? " — " + d.area : ""}`, draggable: user, riseOnHover: true,
     }).bindPopup(() => collectiblePopup(setId, n), { ...POPUP_OPTS, minWidth: 260 });
     if (user) m.on("dragend", () => { state.pins[key] = xy(m.getLatLng()); save(); toast("Pin moved"); });
     m.addTo(layerOf(setId)); markers.set(key, m);
@@ -325,28 +328,27 @@
     CLUSTERS.get(ckey).members.push(member);
   };
   for (const s of SETS) for (const [n, d] of Object.entries(s.spots)) if (d.cluster)
-    joinCluster(d.cluster, d.clusterAt, d.area, { layer: s.id, key: itemKey(s.id, +n), color: s.color, done: () => isFound(s.id, +n), user: () => isUserPin(s.id, +n) });
+    joinCluster(d.cluster, d.clusterAt, d.area, { layer: s.id, key: itemKey(s.id, +n), color: s.color, done: () => isFound(s.id, +n), user: () => isUserPin(s.id, +n),
+      icon: (off) => badgeIcon(s.color, +n, isFound(s.id, +n) ? "found" : "", off) });
   const clusterLayer = L.layerGroup().addTo(map);
   const GRID_COLS = 10, GRID_SX = 20, GRID_SY = 21, GAP_PX = 1.2; // px; GAP_PX scales the data's label gap (map units at the old base zoom)
-  const pxPerUnit = () => map.project(ll([100, 0])).distanceTo(map.project(ll([0, 0]))) / 100;
   function layoutClusters() {
     clusterLayer.clearLayers();
-    const k = pxPerUnit(), SX = GRID_SX / k, SY = GRID_SY / k;
     for (const c of CLUSTERS.values()) {
-      const [ax, ay] = c.anchor, gapY = (c.at[1] - ay) * GAP_PX / k, at0 = [ax, ay + gapY];
+      const at = ll(c.anchor), gap = (c.at[1] - c.anchor[1]) * GAP_PX;
       const vis = c.members.filter((mb) => !state.hidden.includes(mb.layer) && !mb.user?.() && markers.has(mb.key));
       const rows = Math.ceil(vis.length / GRID_COLS);
       vis.forEach((mb, i) => {
         const row = Math.floor(i / GRID_COLS), inRow = row === rows - 1 ? vis.length - row * GRID_COLS : GRID_COLS, col = i % GRID_COLS;
-        const at = ll([at0[0] + (col - (inRow - 1) / 2) * SX, at0[1] + row * SY]);
-        gridPos.set(mb.key, at); markers.get(mb.key).setLatLng(at);
+        const off = [(col - (inRow - 1) / 2) * GRID_SX, gap + row * GRID_SY], mk = markers.get(mb.key);
+        gridPos.set(mb.key, { at, off }); mk.setLatLng(at); mk.setIcon(mb.icon(off));
       });
       if (vis.length < 2) continue;
       const left = vis.filter((mb) => !mb.done()).length;
       const colors = [...new Set(vis.map((mb) => mb.color))].slice(0, 4);
       const label = `${c.area}: ${vis.length} markers${left < vis.length ? `, ${left} still to find` : ""} — zoom in to see them`;
-      L.marker(ll(at0), {
-        icon: L.divIcon({ className: "cluster" + (left ? "" : " done"), iconSize: [0, 0], iconAnchor: [0, 0],
+      L.marker(at, {
+        icon: L.divIcon({ className: "cluster" + (left ? "" : " done"), iconSize: [0, 0], iconAnchor: [0, -gap],
           html: `<span>${colors.map((col) => `<i style="background:${col}"></i>`).join("")}<b>${left ? left : "✓"}</b></span>` }),
         title: label, keyboard: true,
       }).on("click", (e) => { map.flyTo(e.target.getLatLng(), Math.max(map.getZoom(), Z_NEAR + 0.5), { duration: 0.6 }); })
@@ -377,7 +379,8 @@
     const key = standoutKey(v), old = markers.get(key);
     if (old) layerOf("standouts").removeLayer(old);
     const inGrid = standoutInGrid.has(v.id);
-    const m = L.marker(inGrid && gridPos.get(key) || ll(sp.pos), { icon: (inGrid ? badgeIcon : pinIcon)("#ff9f45", "★", "standout-pin" + (state.owned.includes(v.id) ? " found" : "")), title: `${standoutTitle(v)} — ${sp.area}`, riseOnHover: true })
+    const g = inGrid ? gridPos.get(key) : null;
+    const m = L.marker(g ? g.at : ll(sp.pos), { icon: (inGrid ? badgeIcon : pinIcon)("#ff9f45", "★", "standout-pin" + (state.owned.includes(v.id) ? " found" : ""), g?.off), title: `${standoutTitle(v)} — ${sp.area}`, riseOnHover: true })
       .bindPopup(() => standoutPopup(v), POPUP_OPTS);
     m.addTo(layerOf("standouts")); markers.set(key, m);
   }
@@ -389,7 +392,8 @@
     const sp = VINFO[v.name].spot, p = sp && sp.acc !== "feature" && placeByName.get(sp.area.toLowerCase());
     if (!p) continue;
     standoutInGrid.add(v.id);
-    joinCluster(p.pos.join(","), [p.pos[0], p.pos[1] + GAP[p.kind]], p.name, { layer: "standouts", key: standoutKey(v), color: "#ff9f45", done: () => state.owned.includes(v.id) });
+    joinCluster(p.pos.join(","), [p.pos[0], p.pos[1] + GAP[p.kind]], p.name, { layer: "standouts", key: standoutKey(v), color: "#ff9f45", done: () => state.owned.includes(v.id),
+      icon: (off) => badgeIcon("#ff9f45", "★", "standout-pin" + (state.owned.includes(v.id) ? " found" : ""), off) });
   }
   STANDOUTS.forEach(addStandoutMarker);
 
@@ -436,7 +440,6 @@
 
   // declutter labels at low zoom; area badges only show from Z_NEAR in (count bubbles below that)
   const Z_NEAR = 0.25 + ZO;
-  let lastLayoutZ = null;
   const syncZoomClass = () => {
     const z = map.getZoom(), el = $("#map");
     el.classList.toggle("z-far", z < -1.1 + ZO);
@@ -447,8 +450,6 @@
     el.classList.toggle("hide-regions", z >= 4.5);
     el.classList.toggle("hide-places", z < 0.25);
     el.classList.toggle("hide-neighbourhoods", z < 1.5);
-    if (lastLayoutZ !== null && lastLayoutZ !== z) layoutClusters();
-    lastLayoutZ = z;
   };
   map.on("zoomend", syncZoomClass);
   syncZoomClass();
