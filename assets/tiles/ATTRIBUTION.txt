@@ -1,0 +1,4 @@
+In-game map tiles of Leonida, from GTADB (https://map.gtadb.org, https://github.com/rolux/gtadb.org, maps/tiles/6/day).
+Licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Attribution: gtadb.org and all contributors.
+The game map itself is (c) Rockstar Games.
+Files are {z}/{z},{y},{x}.jpg; at level z one pixel is 32 / 2^z in-game metres, tile grid origin (-16384, 16384).

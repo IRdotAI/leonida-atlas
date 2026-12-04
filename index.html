@@ -76,8 +76,12 @@
 
       <div class="map-wrap loading">
         <div id="map" role="application" aria-label="Map of Leonida"></div>
-        <div class="map-loading" aria-live="polite"><span class="spinner" aria-hidden="true"></span><span>Loading the official map…</span></div>
+        <div class="map-loading" aria-live="polite"><span class="spinner" aria-hidden="true"></span><span>Loading the map…</span></div>
         <div class="map-overlay top-right">
+          <div class="base-switch" role="group" aria-label="Base map">
+            <button type="button" data-base="ingame" aria-pressed="true" title="Detailed in-game map — zooms down to single buildings">In-game</button>
+            <button type="button" data-base="official" aria-pressed="false" title="Rockstar's official “Visit Leonida” map">Official</button>
+          </div>
           <label class="region-jump">
             <span class="sr-only">Jump to region</span>
             <select id="region-jump"><option value="">Jump to region…</option></select>
@@ -144,8 +148,9 @@
         </ul>
         <h3>About the data</h3>
         <ul>
-          <li><b>Map and places — official.</b> The base map is Rockstar's official promotional “Visit Leonida” map (© Rockstar Games). Every region, county, neighbourhood, town and landmark name in the sidebar is printed on it. It's a promotional illustration, so it isn't to scale with the game world.</li>
-          <li><b>Collectible locations.</b> 422 items sit on their <i>exact spot</i>: gta6map.io publishes in-game coordinates for them, and we converted those onto the official map by lining up its coastline with the in-game map (they match to within about a pixel). Item names and hints come from the PowerPyx GTA 6 guides, rewritten in our own words; each popup links its sources. Items gta6map.io doesn't cover yet use the guide's description and are labelled
+          <li><b>Maps.</b> The default <i>In-game</i> map is GTADB's capture of the in-game map (map.gtadb.org, shared under CC BY 4.0; map © Rockstar Games). It zooms down to single buildings and has no printed names, so the place names on it are drawn by this site. The <i>Official</i> switch shows Rockstar's promotional “Visit Leonida” map instead (© Rockstar Games) — an illustration that isn't fully to scale, so pins can sit slightly off on it.</li>
+          <li><b>Places.</b> Every region, county, neighbourhood, town and landmark name in the sidebar is printed on the official map; we placed them on the in-game map by lining the two maps' coastlines up.</li>
+          <li><b>Collectible locations.</b> 422 items sit on their <i>exact spot</i>: gta6map.io publishes in-game coordinates for them, so on the in-game map they land on the exact spot. Item names and hints come from the PowerPyx GTA 6 guides, rewritten in our own words; each popup links its sources. Items gta6map.io doesn't cover yet use the guide's description and are labelled
             <i>on map feature</i> (pinned on a feature printed on the official map),
             <i>in this area</i> (in the town or neighbourhood the guide names — the hint gives the exact spot) or
             <i>approximate</i> (the place isn't printed on the official map). Where no source has located an item yet, there's no pin — tap <b>Pin</b> to mark it yourself.</li>
@@ -166,6 +171,7 @@
 
   <script src="vendor/leaflet/leaflet.js"></script>
   <script src="data/places.js"></script>
+  <script src="data/tile-index.js"></script>
   <script src="data/exact-spots.js"></script>
   <script src="data/collectibles.js"></script>
   <script src="data/vehicles.js"></script>

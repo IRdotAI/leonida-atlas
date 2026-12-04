@@ -14,6 +14,13 @@ window.MAP_INFO = {
   height: 2000,
   crop: [48.41, 48.44, 1411.59, 1952.08], // where the border-less image sits on the grid
   credit: "Map © Rockstar Games — official “Visit Leonida” map",
+  // In-game map tiles (the default base map): GTADB's capture of the in-game map, CC BY 4.0, self-hosted.
+  // Tile files are named {z},{y},{x}.jpg; at level z one pixel is 32 / 2^z in-game metres.
+  tiles: "assets/tiles/{z}/{z},{y},{x}.jpg",
+  tilesCredit: 'Map © Rockstar Games · in-game map tiles: <a href="https://map.gtadb.org" target="_blank" rel="noopener noreferrer">GTADB</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>)',
+  // In-game metres -> this grid: [[a, b, c], [d, e, f]] with x = a·X + b·Y + c, y = d·X + e·Y + f.
+  // Fitted by lining up the official map's coastline with the in-game map (correlation 0.97).
+  world2grid: [[0.09517112880443142, 0.000013639395806876564, 1073.0071006041317], [0.00004666974045539973, -0.09521152302677115, 1075.5260416799476]],
 };
 
 window.PLACES = {

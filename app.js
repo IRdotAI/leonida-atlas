@@ -26,7 +26,7 @@
   // v2: AHOL Street Art (photo-only, neighbourhood-level pins) is hidden by default — also for returning visitors
   // whose saved state predates that default; they can switch it back on and it then stays on.
   const STATE_V = 2;
-  const defaults = () => ({ v: STATE_V, found: {}, pins: {}, hidden: ["ahol-street-art"], owned: [], custom: [], reveal: false });
+  const defaults = () => ({ v: STATE_V, found: {}, pins: {}, hidden: ["ahol-street-art"], owned: [], custom: [], reveal: false, base: "ingame" });
   let state = defaults();
   try {
     const raw = localStorage.getItem(STORE_KEY);
@@ -100,6 +100,7 @@
       }
     }
     clean.reveal = raw.reveal === true;
+    clean.base = raw.base === "official" ? "official" : "ingame";
     return clean;
   }
   state = sanitizeState(state);
@@ -111,31 +112,82 @@
   const isUserPin = (setId, n) => !setById.get(setId).spots[n] && !!state.pins[itemKey(setId, n)];
 
   // ---------------------------------------------------------------- map
-  // maxZoom 1.25 ≈ the base image's native resolution (+25%), so the map never turns to mush when zoomed in.
+  // Two base maps share one coordinate grid (the 1460 × 2000 grid of the official map, used by every
+  // position in data/). The custom CRS turns grid units into in-game metres with the coastline fit in
+  // MAP.world2grid, so GTADB's in-game tiles (in metres) line up — and exact spots land on their real spot.
+  const [[ga, gb, gc], [gd, ge, gf]] = MAP.world2grid, gdet = ga * ge - gb * gd;
+  const GridProjection = {
+    project: (latlng) => { const X = latlng.lng - gc, Y = -latlng.lat - gf; return L.point((ge * X - gb * Y) / gdet, (ga * Y - gd * X) / gdet); },
+    unproject: (pt) => L.latLng(-(gd * pt.x + ge * pt.y + gf), ga * pt.x + gb * pt.y + gc),
+    bounds: L.bounds([-16384, -16384], [16384, 16384]),
+  };
+  // At tile level z one map pixel is 32 / 2^z metres; the tile grid starts at (-16384, +16384) m.
+  const CRS = L.extend({}, L.CRS.Simple, { projection: GridProjection, transformation: new L.Transformation(1 / 32, 512, -1 / 32, 512) });
+  // Zoom numbers were tuned on the old image-only map; ZO shifts them to the same on-screen scale on this CRS.
+  const ZO = 1.5;
+  const MAX_Z = { ingame: 7, official: 1.25 + ZO }; // in-game: tiles go to 2 px/m (z6), one step of overzoom on top
   const map = L.map("map", {
-    crs: L.CRS.Simple, minZoom: -3, maxZoom: 1.25, zoomSnap: 0.25, zoomDelta: 0.5, wheelPxPerZoomLevel: 90,
+    crs: CRS, minZoom: -3 + ZO, maxZoom: MAX_Z[state.base], zoomSnap: 0.25, zoomDelta: 0.5, wheelPxPerZoomLevel: 90,
     attributionControl: false, zoomControl: false, maxBoundsViscosity: 0.8,
   });
   const bounds = L.latLngBounds(ll([0, MAP_H]), ll([MAP_W, 0]));
   const [cx0, cy0, cx1, cy1] = MAP.crop || [0, 0, MAP_W, MAP_H];
-  // Keep markers hidden behind a loading state until the (large) base image has actually decoded,
+  // Keep markers hidden behind a loading state until the base map has actually drawn,
   // so the first paint is never a half-drawn strip with pins floating in the sea.
   const mapWrap = $(".map-wrap");
   mapWrap.classList.add("loading");
-  const baseLayer = L.imageOverlay(MAP.image, L.latLngBounds(ll([cx0, cy1]), ll([cx1, cy0])), { className: "base-map" });
   const mapReady = () => mapWrap.classList.remove("loading");
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-  // decode() can stall in background tabs, so never wait on it for more than a moment after "load"
-  // A 100 KB preview of the same map shows first (it's preloaded in the HTML), so the map and pins appear
-  // within a moment even on a cold, slow connection; the full-resolution image replaces it once decoded.
-  const previewLayer = L.imageOverlay(MAP.preview || MAP.image, baseLayer.getBounds(), { className: "base-map preview" }).addTo(map);
-  previewLayer.once("load", mapReady);
-  previewLayer.once("error", mapReady);
-  baseLayer.once("load", () => { const img = baseLayer.getElement(); Promise.race([(img?.decode ? img.decode() : Promise.resolve()).catch(() => {}), wait(1500)]).then(() => { mapReady(); map.removeLayer(previewLayer); }); });
   setTimeout(mapReady, 6000); // last-resort fallback on very slow connections
-  baseLayer.once("error", () => { mapReady(); toast("The full-detail map didn't load — showing the preview. Reload to try again.", 6000); });
-  baseLayer.addTo(map);
-  L.control.attribution({ position: "bottomleft", prefix: false }).addAttribution(esc(MAP.credit)).addTo(map);
+
+  // In-game map: GTADB tiles (CC BY 4.0), self-hosted. TILE_INDEX says which tiles exist, so open sea
+  // outside the captured area is just the background colour instead of a burst of 404s.
+  const TI = window.TILE_INDEX || {};
+  const TI_BITS = Object.fromEntries(Object.entries(TI).map(([z, t]) => [z, Uint8Array.from(atob(t.bits), (c) => c.charCodeAt(0))]));
+  const hasTile = ({ x, y, z }) => {
+    const t = TI[z]; if (!t) return false;
+    const i = (y - t.y0) * t.w + (x - t.x0);
+    return x >= t.x0 && y >= t.y0 && x < t.x0 + t.w && y < t.y0 + t.h && !!(TI_BITS[z][i >> 3] & (1 << (i & 7)));
+  };
+  const IngameTiles = L.TileLayer.extend({
+    createTile(coords, done) {
+      if (hasTile(coords)) return L.TileLayer.prototype.createTile.call(this, coords, done);
+      const el = document.createElement("div"); setTimeout(() => done(null, el), 0); return el;
+    },
+  });
+  const tileZooms = Object.keys(TI).map(Number);
+  const ingameLayer = new IngameTiles(MAP.tiles, {
+    minNativeZoom: Math.min(...tileZooms), maxNativeZoom: Math.max(...tileZooms), maxZoom: MAX_Z.ingame,
+    tileSize: 256, noWrap: true, keepBuffer: 3, className: "base-map ingame", attribution: MAP.tilesCredit,
+  });
+  ingameLayer.on("load", mapReady);
+
+  // Official "Visit Leonida" map: a ~100 KB preview first, the full image swaps in once decoded.
+  const officialLayer = L.layerGroup();
+  const baseImage = L.imageOverlay(MAP.image, L.latLngBounds(ll([cx0, cy1]), ll([cx1, cy0])), { className: "base-map", attribution: MAP.credit });
+  const previewImage = L.imageOverlay(MAP.preview || MAP.image, baseImage.getBounds(), { className: "base-map preview" });
+  let officialLoaded = false;
+  function loadOfficial() {
+    if (officialLoaded) return; officialLoaded = true;
+    previewImage.once("load", mapReady).once("error", mapReady).addTo(officialLayer);
+    // decode() can stall in background tabs, so never wait on it for more than a moment after "load"
+    baseImage.once("load", () => { const img = baseImage.getElement(); Promise.race([(img?.decode ? img.decode() : Promise.resolve()).catch(() => {}), wait(1500)]).then(() => { mapReady(); officialLayer.removeLayer(previewImage); }); });
+    baseImage.once("error", () => { mapReady(); toast("The full-detail map didn't load — showing the preview. Reload to try again.", 6000); });
+    baseImage.addTo(officialLayer);
+  }
+  const attribution = L.control.attribution({ position: "bottomleft", prefix: false }).addTo(map);
+  function setBase(base, user) {
+    state.base = base === "official" ? "official" : "ingame";
+    const official = state.base === "official";
+    if (official) { loadOfficial(); map.removeLayer(ingameLayer); officialLayer.addTo(map); }
+    else { map.removeLayer(officialLayer); ingameLayer.addTo(map); }
+    map.setMaxZoom(MAX_Z[state.base]);
+    $("#map").classList.toggle("base-official", official);
+    $("#map").classList.toggle("base-ingame", !official);
+    $$("[data-base]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.base === state.base)));
+    if (user) { save(); toast(official ? "Showing the official “Visit Leonida” map" : "Showing the in-game map"); }
+  }
+  setBase(state.base);
   map.setMaxBounds(bounds.pad(0.15));
   map.fitBounds(bounds, { padding: [10, 10] });
   L.control.zoom({ position: "bottomright" }).addTo(map);
@@ -178,18 +230,29 @@
       <div class="actions"><button class="btn small" data-copy="${p.id}">Copy link</button></div></div>`;
   }
 
+  // Our own place names for the in-game map. They sit above the pins but ignore the mouse, so a pin can
+  // never hide a name and every pin under a name stays clickable.
+  map.createPane("labels").style.zIndex = 620;
+  const labelLayer = L.layerGroup().addTo(map);
+  for (const kind of PLACE_KINDS) for (const p of P[kind]) {
+    L.marker(ll(p.pos), { pane: "labels", interactive: false, keyboard: false,
+      icon: L.divIcon({ className: `plabel plabel-${kind}`, html: `<span>${esc(p.name.replace(/\s*\(.*\)$/, ""))}</span>`, iconSize: [0, 0] }),
+    }).addTo(labelLayer);
+  }
+
   // Place dots are small hollow rings, so the printed name underneath stays readable; their popups open
   // ~2 label-heights above the dot instead of sitting on top of the name.
   // Each dot hangs just *below* its printed label (DROP map units under the label's centre, plus a 2px gap),
   // so it never sits on top of the letters it marks at any zoom.
   const DOT = { regions: 14, counties: 12, neighbourhoods: 10, places: 10 };
-  const DROP = { regions: 14, counties: 14, neighbourhoods: 6, places: 6 };
+  const DROP = { regions: 14, counties: 14, neighbourhoods: 7, places: 7 }; // px below the name's centre
   for (const kind of PLACE_KINDS) for (const p of P[kind]) {
     const size = DOT[kind];
-    const m = L.marker(ll([p.pos[0], p.pos[1] + DROP[kind]]), {
-      icon: L.divIcon({ className: `dot dot-${kind}`, html: `<i style="--c:${KIND[kind].color}"></i>`, iconSize: [size, size], iconAnchor: [size / 2, -2], popupAnchor: [0, kind === "regions" || kind === "counties" ? -24 : -14] }),
+    const drop = DROP[kind] + 2;
+    const m = L.marker(ll(p.pos), {
+      icon: L.divIcon({ className: `dot dot-${kind}`, html: `<i style="--c:${KIND[kind].color}"></i>`, iconSize: [size, size], iconAnchor: [size / 2, -drop], popupAnchor: [0, drop - (kind === "regions" || kind === "counties" ? 24 : 14)] }),
       title: p.name, riseOnHover: true, keyboard: true,
-    }).bindPopup(placePopup({ ...p, kind }), POPUP_OPTS).bindTooltip(esc(p.name), { direction: "bottom", offset: [0, size + 4], className: "dot-tip" });
+    }).bindPopup(placePopup({ ...p, kind }), POPUP_OPTS).bindTooltip(esc(p.name), { direction: "bottom", offset: [0, drop + size + 4], className: "dot-tip" });
     m.addTo(layerOf(kind)); markers.set(p.id, m);
   }
 
@@ -237,28 +300,31 @@
   const CLUSTERS = new Map(); // "x,y" -> { at, area, members: [] }
 
   const joinCluster = (ckey, at, area, member) => {
-    if (!CLUSTERS.has(ckey)) CLUSTERS.set(ckey, { at, area, members: [] });
+    if (!CLUSTERS.has(ckey)) CLUSTERS.set(ckey, { at, anchor: ckey.split(",").map(Number), area, members: [] });
     CLUSTERS.get(ckey).members.push(member);
   };
   for (const s of SETS) for (const [n, d] of Object.entries(s.spots)) if (d.cluster)
     joinCluster(d.cluster, d.clusterAt, d.area, { layer: s.id, key: itemKey(s.id, +n), color: s.color, done: () => isFound(s.id, +n), user: () => isUserPin(s.id, +n) });
   const clusterLayer = L.layerGroup().addTo(map);
-  const GRID_COLS = 10, GRID_SX = 16, GRID_SY = 17;
+  const GRID_COLS = 10, GRID_SX = 20, GRID_SY = 21, GAP_PX = 1.2; // px; GAP_PX scales the data's label gap (map units at the old base zoom)
+  const pxPerUnit = () => map.project(ll([100, 0])).distanceTo(map.project(ll([0, 0]))) / 100;
   function layoutClusters() {
     clusterLayer.clearLayers();
+    const k = pxPerUnit(), SX = GRID_SX / k, SY = GRID_SY / k;
     for (const c of CLUSTERS.values()) {
+      const [ax, ay] = c.anchor, gapY = (c.at[1] - ay) * GAP_PX / k, at0 = [ax, ay + gapY];
       const vis = c.members.filter((mb) => !state.hidden.includes(mb.layer) && !mb.user?.() && markers.has(mb.key));
       const rows = Math.ceil(vis.length / GRID_COLS);
       vis.forEach((mb, i) => {
         const row = Math.floor(i / GRID_COLS), inRow = row === rows - 1 ? vis.length - row * GRID_COLS : GRID_COLS, col = i % GRID_COLS;
-        const at = ll([c.at[0] + (col - (inRow - 1) / 2) * GRID_SX, c.at[1] + row * GRID_SY]);
+        const at = ll([at0[0] + (col - (inRow - 1) / 2) * SX, at0[1] + row * SY]);
         gridPos.set(mb.key, at); markers.get(mb.key).setLatLng(at);
       });
       if (vis.length < 2) continue;
       const left = vis.filter((mb) => !mb.done()).length;
       const colors = [...new Set(vis.map((mb) => mb.color))].slice(0, 4);
       const label = `${c.area}: ${vis.length} markers${left < vis.length ? `, ${left} still to find` : ""} — zoom in to see them`;
-      L.marker(ll(c.at), {
+      L.marker(ll(at0), {
         icon: L.divIcon({ className: "cluster" + (left ? "" : " done"), iconSize: [0, 0], iconAnchor: [0, 0],
           html: `<span>${colors.map((col) => `<i style="background:${col}"></i>`).join("")}<b>${left ? left : "✓"}</b></span>` }),
         title: label, keyboard: true,
@@ -349,12 +415,20 @@
   }
 
   // declutter labels at low zoom; area badges only show from Z_NEAR in (count bubbles below that)
-  const Z_NEAR = 0.25;
+  const Z_NEAR = 0.25 + ZO;
+  let lastLayoutZ = null;
   const syncZoomClass = () => {
-    const z = map.getZoom();
-    $("#map").classList.toggle("z-far", z < -1.1);
-    $("#map").classList.toggle("z-mid", z >= -1.1 && z < -0.25);
-    $("#map").classList.toggle("z-near", z >= Z_NEAR);
+    const z = map.getZoom(), el = $("#map");
+    el.classList.toggle("z-far", z < -1.1 + ZO);
+    el.classList.toggle("z-mid", z >= -1.1 + ZO && z < -0.25 + ZO);
+    el.classList.toggle("z-near", z >= Z_NEAR);
+    // our in-game labels: big names zoomed out, small ones zoomed in
+    el.classList.toggle("hide-counties", z >= 3);
+    el.classList.toggle("hide-regions", z >= 4.5);
+    el.classList.toggle("hide-places", z < 0.25);
+    el.classList.toggle("hide-neighbourhoods", z < 1.5);
+    if (lastLayoutZ !== null && lastLayoutZ !== z) layoutClusters();
+    lastLayoutZ = z;
   };
   map.on("zoomend", syncZoomClass);
   syncZoomClass();
@@ -375,7 +449,7 @@
   // fly-to
   let pendingMove = null;
   // Regions/counties fly to their own framing zoom (in or out); everything else zooms in to at least `zoom`.
-  const zoomFor = (id) => { const p = placeById.get(id); return p?.zoom ?? (p?.kind === "counties" ? -0.5 : p ? 0.5 : 0.75); };
+  const zoomFor = (id) => { const p = placeById.get(id); return (p?.zoom ?? (p?.kind === "counties" ? -0.5 : p ? 0.5 : 0.75)) + ZO; };
   function focusMarker(id, zoom = zoomFor(id)) {
     const m = markers.get(id);
     if (!m) return false;
@@ -624,7 +698,7 @@
       const now = toggleFound(setId, n, t.checked);
       toast(`${setById.get(setId).name} #${n} ${now ? "found ✓" : "unmarked"}`, 1400);
     } else if (spotOf(setId, n)) {
-      focusMarker(key, 0.75);
+      focusMarker(key, 0.75 + ZO);
     } else if (t.dataset.pin) {
       startPinning({ kind: "collectible", setId, n });
     } else {
@@ -700,6 +774,7 @@
   });
 
   $("#add-pin").addEventListener("click", () => startPinning({ kind: "custom" }));
+  $$("[data-base]").forEach((b) => b.addEventListener("click", () => { if (b.dataset.base !== state.base) setBase(b.dataset.base, true); }));
   $("#show-all").addEventListener("click", () => { state.hidden = []; save(); applyVisibility(); });
   $("#hide-all").addEventListener("click", () => { state.hidden = ALL_LAYER_KEYS(); save(); applyVisibility(); });
 
@@ -919,7 +994,7 @@
     const own = e.target.closest("[data-vd-own]");
     if (own) { toggleOwned(own.dataset.vdOwn); openVehicle(own.dataset.vdOwn); renderVehicles(); return; }
     const mapBtn = e.target.closest("[data-vd-map]");
-    if (mapBtn) { const v = vById.get(mapBtn.dataset.vdMap); vdlg.close(); whenMapShown(() => focusMarker(standoutKey(v), 0.75)); }
+    if (mapBtn) { const v = vById.get(mapBtn.dataset.vdMap); vdlg.close(); whenMapShown(() => focusMarker(standoutKey(v), 0.75 + ZO)); }
   });
 
   function toggleOwned(id) {
