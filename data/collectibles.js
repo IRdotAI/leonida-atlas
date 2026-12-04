@@ -687,7 +687,7 @@
       const [n, name, areaRaw, hint = ""] = line.split("|").map((x) => x.trim());
       const [area, at] = areaRaw.split("@");
       const spot = { area, name, hint: hint || (s.photoOnly ? "The guide shows a photo only — look around this neighbourhood." : ""), src: s.src, url: s.url };
-      if (exact[+n]) { spot.pos = exact[+n]; spot.acc = "exact"; Object.assign(spot, EXACT_SRC); }
+      if (exact[+n]) { spot.pos = exact[+n]; spot.acc = "exact"; Object.assign(spot, EXACT_SRC); if (s.photoOnly && !hint) spot.hint = ""; }
       else if (at) { spot.pos = at.split(",").map(Number); spot.acc = "feature"; }
       else {
         const r = resolve(area);

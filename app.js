@@ -262,7 +262,7 @@
 
   // collectible markers
   const ACC = {
-    exact: ["exact", "exact spot", "Placed from the in-game coordinates published by gta6map.io — the pin marks the actual spot."],
+    exact: ["exact", "exact spot", "Placed from published in-game coordinates — the pin marks the actual spot."],
     feature: ["seen", "on map feature", "Pinned on the feature printed on the official map that the guide names."],
     area: ["seen", "in this area", "Pinned in the town or neighbourhood the guide names — the hint gives the exact spot."],
     approx: ["approx", "approximate", "This place isn't printed on the official map, so the pin is our best estimate."],
@@ -366,10 +366,11 @@
   function standoutPopup(v) {
     const info = VINFO[v.name], sp = info.spot, shown = isRevealed(v), owned = state.owned.includes(v.id);
     return `<div class="pop">
-      <div class="meta"><span class="tag" style="background:color-mix(in srgb, #ff9f45 20%, transparent);color:#ff9f45">★ Standout vehicle</span>${accTagHtml(sp.acc)}</div>
+      <div class="meta"><span class="tag" style="background:color-mix(in srgb, #ff9f45 20%, transparent);color:#ff9f45">★ Standout vehicle</span>${accTagHtml(!shown && standoutInGrid.has(v.id) ? "area" : sp.acc)}</div>
       <h3>${esc(standoutTitle(v))}</h3>
+      ${shown && hasCarImg.has(v.id) ? `<figure class="pop-car" style="--art:hsl(${hueOf(v)} 85% 68%)">${brandLogo(v)}<img src="assets/vehicles/${v.id}.webp" alt="${esc(v.name)}" decoding="async" /></figure>` : ""}
       ${shown ? `<p class="where"><b>${esc(sp.area)}</b> — ${esc(info.where)}</p><p>${esc(info.desc)}</p>${nearPhotoHtml(sp.pos, sp.acc)}`
-              : `<p class="where"><b>${esc(sp.area)}</b> — a one-off vehicle is parked around here.</p><p class="state">The name and exact spot are hidden so you can discover it yourself.</p>`}
+              : `<p class="where"><b>${esc(standoutPlace.get(v.id) || sp.area)}</b> — a one-off vehicle is parked around here.</p><p class="state">The name and exact spot are hidden so you can discover it yourself.</p>`}
       <div class="actions">${shown ? `<button class="btn small" data-veh-open="${v.id}">Vehicle details</button><button class="btn small ${owned ? "" : "primary"}" data-own-pop="${v.id}">${owned ? "In my garage ✓" : "Add to garage"}</button>`
                                     : `<button class="btn small primary" data-reveal-one="${v.id}">Reveal this one</button>`}</div></div>`;
   }
@@ -378,21 +379,31 @@
     const sp = VINFO[v.name].spot; if (!sp) return;
     const key = standoutKey(v), old = markers.get(key);
     if (old) layerOf("standouts").removeLayer(old);
-    const inGrid = standoutInGrid.has(v.id);
+    // A standout with an exact spot waits in its town's grid while hidden, and moves to the spot once revealed.
+    const inGrid = standoutInGrid.has(v.id) && !(sp.acc === "exact" && isRevealed(v));
     const g = inGrid ? gridPos.get(key) : null;
-    const m = L.marker(g ? g.at : ll(sp.pos), { icon: (inGrid ? badgeIcon : pinIcon)("#ff9f45", "★", "standout-pin" + (state.owned.includes(v.id) ? " found" : ""), g?.off), title: `${standoutTitle(v)} — ${sp.area}`, riseOnHover: true })
+    const m = L.marker(g ? g.at : ll(sp.pos), { icon: (inGrid ? badgeIcon : pinIcon)("#ff9f45", "★", "standout-pin" + (state.owned.includes(v.id) ? " found" : ""), g?.off), title: `${standoutTitle(v)} — ${isRevealed(v) ? sp.area : standoutPlace.get(v.id) || sp.area}`, riseOnHover: true })
       .bindPopup(() => standoutPopup(v), POPUP_OPTS);
     m.addTo(layerOf("standouts")); markers.set(key, m);
   }
-  // Standouts whose spot is only "somewhere in <town>" join that town's badge grid instead of sitting on its name.
+  // Standouts whose spot is only "somewhere in <town>" join that town's badge grid instead of sitting on its name;
+  // so do hidden standouts with an exact spot, so the pin doesn't give the spot away before it's revealed.
   const GAP = { regions: 30, counties: 30, neighbourhoods: 16, places: 16 };
   const placeByName = new Map([...placeById.values()].map((p) => [p.name.toLowerCase(), p]));
-  const standoutInGrid = new Set();
+  const standoutInGrid = new Set(), standoutPlace = new Map(); // id -> town whose grid a hidden standout waits in
+  const nearestTown = ([x, y]) => {
+    let best = null, bd = Infinity;
+    for (const p of placeById.values()) if (p.kind === "places" || p.kind === "neighbourhoods") {
+      const d = Math.hypot(p.pos[0] - x, p.pos[1] - y); if (d < bd) { bd = d; best = p; }
+    }
+    return best;
+  };
   for (const v of STANDOUTS) {
-    const sp = VINFO[v.name].spot, p = sp && sp.acc !== "feature" && placeByName.get(sp.area.toLowerCase());
+    const sp = VINFO[v.name].spot;
+    const p = sp && sp.acc !== "feature" && (placeByName.get(sp.area.toLowerCase()) || (sp.acc === "exact" ? nearestTown(sp.pos) : null));
     if (!p) continue;
-    standoutInGrid.add(v.id);
-    joinCluster(p.pos.join(","), [p.pos[0], p.pos[1] + GAP[p.kind]], p.name, { layer: "standouts", key: standoutKey(v), color: "#ff9f45", done: () => state.owned.includes(v.id),
+    standoutInGrid.add(v.id); standoutPlace.set(v.id, p.name);
+    joinCluster(p.pos.join(","), [p.pos[0], p.pos[1] + GAP[p.kind]], p.name, { layer: "standouts", key: standoutKey(v), color: "#ff9f45", done: () => state.owned.includes(v.id), user: () => sp.acc === "exact" && isRevealed(v),
       icon: (off) => badgeIcon("#ff9f45", "★", "standout-pin" + (state.owned.includes(v.id) ? " found" : ""), off) });
   }
   STANDOUTS.forEach(addStandoutMarker);
@@ -579,7 +590,7 @@
       const search = norm(`standout vehicle ${shown ? v.name + " " + v.brand : ""} ${sp?.area || ""}`);
       return sp
         ? `<button class="row" data-focus="${key}" data-search="${esc(search)}" style="--c:#ff9f45"><span class="ico">★</span>
-            <span class="txt"><span class="ttl">${esc(standoutTitle(v))}</span><span class="sub">${esc(sp.area)}${sp.acc === "approx" ? " · approx." : ""}</span></span><span class="go-chip">Go</span></button>`
+            <span class="txt"><span class="ttl">${esc(standoutTitle(v))}</span><span class="sub">${esc(shown ? sp.area : standoutPlace.get(v.id) || sp.area)}${sp.acc === "approx" ? " · approx." : ""}</span></span><span class="go-chip">Go</span></button>`
         : `<div class="row static" data-search="${esc(search)}" style="--c:#ff9f45"><span class="ico">★</span>
             <span class="txt"><span class="ttl">${esc(standoutTitle(v))}</span><span class="sub">${shown ? esc(VINFO[v.name].where) : "Its town isn't published yet — no map spot"}</span></span></div>`;
     }).join("");
