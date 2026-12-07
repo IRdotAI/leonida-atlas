@@ -8,13 +8,9 @@
  * no story, missions or characters.
  */
 window.MAP_INFO = {
-  image: "assets/leonida-map.jpg",
-  preview: "assets/leonida-map-preview.jpg", // ~100 KB copy shown while the full image loads
   width: 1460,
   height: 2000,
-  crop: [48.41, 48.44, 1411.59, 1952.08], // where the border-less image sits on the grid
-  credit: 'Map © Rockstar Games — official “Visit Leonida” map · <a href="#/credits">Credits</a>',
-  // In-game map tiles (the default base map): GTADB's capture of the in-game map, CC BY 4.0, self-hosted.
+  // In-game map tiles: GTADB's capture of the in-game map, CC BY 4.0, self-hosted.
   // Tile files are named {z},{y},{x}.jpg; at level z one pixel is 32 / 2^z in-game metres.
   tiles: "assets/tiles/{z}/{z},{y},{x}.jpg",
   tilesCredit: 'Map © Rockstar Games · in-game map tiles: GTADB (CC BY 4.0) · <a href="#/credits">Credits</a>',

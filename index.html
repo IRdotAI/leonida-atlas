@@ -16,8 +16,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
   <!-- Leaflet is self-hosted (vendor/leaflet, BSD-2-Clause) so a slow CDN can't hold the page blank. -->
   <link rel="stylesheet" href="vendor/leaflet/leaflet.css" />
-  <link rel="stylesheet" href="styles.css?v=15" />
-  <link rel="preload" as="image" href="assets/leonida-map-preview.jpg" />
+  <link rel="stylesheet" href="styles.css?v=18" />
   <link rel="preload" as="script" href="vendor/leaflet/leaflet.js" />
 </head>
 <body>
@@ -41,6 +40,9 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5l-8-3zm-1 14-4-4 1.4-1.4L11 13.2l4.6-4.6L17 10l-6 6z"/></svg>
         <span>Spoiler-free</span>
       </span>
+      <button class="acct-btn" id="account-btn" aria-haspopup="dialog">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zm0 2c-4.4 0-8 2.2-8 5v2h16v-2c0-2.8-3.6-5-8-5z"/></svg><span id="acct-label">Sign in</span>
+      </button>
       <button class="icon-btn" id="about-btn" aria-label="About this map" title="About">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/></svg>
       </button>
@@ -80,10 +82,6 @@
         <div id="map" role="application" aria-label="Map of Leonida"></div>
         <div class="map-loading" aria-live="polite"><span class="spinner" aria-hidden="true"></span><span>Loading the map…</span></div>
         <div class="map-overlay top-right">
-          <div class="base-switch" role="group" aria-label="Base map">
-            <button type="button" data-base="ingame" aria-pressed="true" title="Detailed in-game map — zooms down to single buildings">In-game</button>
-            <button type="button" data-base="official" aria-pressed="false" title="Rockstar's official “Visit Leonida” map">Official</button>
-          </div>
           <label class="region-jump">
             <span class="sr-only">Jump to region</span>
             <select id="region-jump"><option value="">Jump to region…</option></select>
@@ -105,12 +103,13 @@
         <h1>Credits</h1>
         <p class="lead">Leonida Atlas is built from the work of these people and sites. Pins and cards don't link out; every source is listed here instead.</p>
         <div class="credit-grid">
-          <article class="credit"><h2>Rockstar Games</h2><p>Grand Theft Auto VI, the State of Leonida and both maps. The <i>Official</i> map is Rockstar's promotional “Visit Leonida” map. Map © Rockstar Games.</p><a href="https://www.rockstargames.com/VI" target="_blank" rel="noopener noreferrer">rockstargames.com</a></article>
-          <article class="credit"><h2>GTADB</h2><p>The <i>In-game</i> map tiles and the in-game photos on pins, by gtadb.org and all contributors. Shared under CC BY 4.0; photos resized by us.</p><a href="https://map.gtadb.org" target="_blank" rel="noopener noreferrer">map.gtadb.org</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></article>
+          <article class="credit"><h2>Rockstar Games</h2><p>Grand Theft Auto VI, the State of Leonida and its map. Map © Rockstar Games.</p><a href="https://www.rockstargames.com/VI" target="_blank" rel="noopener noreferrer">rockstargames.com</a></article>
+          <article class="credit"><h2>GTADB</h2><p>The in-game map tiles and the in-game photos on pins, by gtadb.org and all contributors. Shared under CC BY 4.0; photos resized by us.</p><a href="https://map.gtadb.org" target="_blank" rel="noopener noreferrer">map.gtadb.org</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></article>
           <article class="credit"><h2>gta6map.io</h2><p>In-game coordinates for the 508 collectibles and the standout vehicles shown at their exact spot.</p><a href="https://gta6map.io" target="_blank" rel="noopener noreferrer">gta6map.io</a></article>
           <article class="credit"><h2>PowerPyx</h2><p>Collectible lists, names, counts and location hints (hints rewritten in our own words).</p><a href="https://www.powerpyx.com" target="_blank" rel="noopener noreferrer">powerpyx.com</a></article>
           <article class="credit"><h2>IGN</h2><p>Where-to-look hints for the No Flusher tags (rewritten in our own words).</p><a href="https://www.ign.com/wikis/gta-6" target="_blank" rel="noopener noreferrer">ign.com</a></article>
           <article class="credit"><h2>mygta.gg</h2><p>Vehicle names, brands and classes, ratings, descriptions, where-to-find notes and standout vehicle spots (rewritten without story details).</p><a href="https://mygta.gg" target="_blank" rel="noopener noreferrer">mygta.gg</a></article>
+          <article class="credit"><h2>GTABase — weapons</h2><p>Unique weapon spots, found by matching GTABase's location maps to the in-game map, and the weapon pictures (in-game renders © Rockstar Games, backdrop removed). Hints are our own short summaries; story-mission weapons are left out.</p><a href="https://www.gtabase.com/gta-6/weapons/" target="_blank" rel="noopener noreferrer">gtabase.com</a></article>
           <article class="credit"><h2>Vehicle images</h2><p>Car pictures are renders from the in-game vehicle collection and the in-game manufacturer logos, © Rockstar Games. Captured via GTABase; we removed the backdrop. Hidden standouts keep a plain drawing. Standout spots were also checked against GTABase’s location maps.</p><a href="https://www.gtabase.com/gta-6/vehicles/" target="_blank" rel="noopener noreferrer">gtabase.com</a></article>
           <article class="credit"><h2>op.gg</h2><p>Registration costs, sell values when stolen and some extra vehicle ratings (op.gg marks the money figures as not yet confirmed by a second source).</p><a href="https://op.gg" target="_blank" rel="noopener noreferrer">op.gg</a></article>
           <article class="credit"><h2>gtaweb.eu</h2><p>Inspiration for the sidebar-and-map layout.</p><a href="https://gtaweb.eu" target="_blank" rel="noopener noreferrer">gtaweb.eu</a></article>
@@ -166,17 +165,17 @@
         <ul>
           <li>Tap any entry in the list to fly to it on the map.</li>
           <li>Tick off collectibles as you find them. When an item doesn't have a verified spot yet, tap <b>Pin</b> and then tap the map to mark where you found it.</li>
-          <li>Progress, pins and your garage are stored only in this browser. Use <b>Export</b> to back them up.</li>
+          <li>Progress, pins and your garage are saved in this browser automatically, so they're still there when you come back. <b>Sign in</b> to also keep them in an account and use them on other devices, or use <b>Export</b> to make a backup file.</li>
           <li>Keyboard: <kbd>/</kbd> search · <kbd>M</kbd> map · <kbd>V</kbd> vehicles · <kbd>Esc</kbd> cancel.</li>
         </ul>
         <h3>About the data</h3>
         <ul>
-          <li><b>Maps.</b> The default <i>In-game</i> map is GTADB's capture of the in-game map (map.gtadb.org, shared under CC BY 4.0; map © Rockstar Games). It zooms down to single buildings and has no printed names, so the place names on it are drawn by this site. The <i>Official</i> switch shows Rockstar's promotional “Visit Leonida” map instead (© Rockstar Games) — an illustration that isn't fully to scale, so pins can sit slightly off on it.</li>
-          <li><b>Places.</b> Every region, county, neighbourhood, town and landmark name in the sidebar is printed on the official map; we placed them on the in-game map by lining the two maps' coastlines up.</li>
-          <li><b>Collectible locations.</b> 422 items sit on their <i>exact spot</i>: gta6map.io publishes in-game coordinates for them, so on the in-game map they land on the exact spot. Item names and hints come from the PowerPyx GTA 6 guides, rewritten in our own words. Items gta6map.io doesn't cover yet use the guide's description and are labelled
-            <i>on map feature</i> (pinned on a feature printed on the official map),
+          <li><b>Maps.</b> The map is GTADB's capture of the in-game map (map.gtadb.org, shared under CC BY 4.0; map © Rockstar Games). It zooms down to single buildings and has no printed names, so the place names on it are drawn by this site.</li>
+          <li><b>Places.</b> Region, county, neighbourhood, town and landmark names come from Rockstar's own promotional map of Leonida, placed on the in-game map by lining up the coastlines.</li>
+          <li><b>Collectible locations.</b> 508 items sit on their <i>exact spot</i>: gta6map.io publishes in-game coordinates for them, so they land on the exact spot. Item names and hints come from the PowerPyx GTA 6 guides, rewritten in our own words. Items gta6map.io doesn't cover yet use the guide's description and are labelled
+            <i>on map feature</i> (pinned on the landmark the guide names),
             <i>in this area</i> (in the town or neighbourhood the guide names — the hint gives the exact spot) or
-            <i>approximate</i> (the place isn't printed on the official map). Where no source has located an item yet, there's no pin — tap <b>Pin</b> to mark it yourself.</li>
+            <i>approximate</i> (the place has no name on the map, so the pin is our best estimate). Where no source has located an item yet, there's no pin — tap <b>Pin</b> to mark it yourself.</li>
           <li><b>Collectible counts</b> follow community tracking (PowerPyx) and may change with game updates.</li>
           <li><b>Vehicles</b> — names and classes from the community catalogue at mygta.gg. Ratings, descriptions and where-to-find notes are from the mygta.gg vehicle pages, rewritten without story details. Registration costs, sell values when stolen and a few extra ratings come from op.gg where listed (op.gg marks the money figures as not yet confirmed by a second source). Silhouettes show the vehicle type; there are no official photos.</li>
           <li><b>In-game photos</b> on some pins are from GTADB (CC BY 4.0), each one checked by hand.</li>
@@ -187,6 +186,41 @@
     </form>
   </dialog>
 
+  <dialog id="account" class="modal acct-modal" aria-labelledby="acct-title">
+    <div class="modal-inner">
+      <header>
+        <h2 id="acct-title">Your account</h2>
+        <button class="icon-btn" data-close-account aria-label="Close">✕</button>
+      </header>
+      <div class="modal-body">
+        <p class="acct-note">Your progress is <b>always saved in this browser</b>, even if you close the tab and never sign in. An account also keeps a copy online, so it follows you to your phone or another computer.</p>
+        <div id="acct-off" hidden><p class="acct-msg">Accounts aren't switched on for this site yet. Your progress is still saved in this browser, and <b>Export progress</b> makes a backup file.</p></div>
+        <div id="acct-forms">
+          <div id="acct-out">
+            <div class="acct-tabs" role="tablist">
+              <button type="button" role="tab" aria-selected="true" data-acct-tab="in">Sign in</button>
+              <button type="button" role="tab" aria-selected="false" data-acct-tab="up">Create account</button>
+            </div>
+            <form id="acct-form" data-mode="in" novalidate>
+              <label>Email<input id="acct-user" type="email" autocomplete="email" required /></label>
+              <label>Password<input id="acct-pass" type="password" autocomplete="current-password" minlength="6" required /></label>
+              <button class="btn primary" id="acct-submit" type="submit">Sign in</button>
+              <button class="link-btn" id="acct-reset" type="button">Forgot password?</button>
+            </form>
+            <div class="acct-or"><span>or</span></div>
+            <button class="btn ghost acct-google" id="acct-google" type="button">Continue with Google</button>
+          </div>
+          <div id="acct-in" hidden>
+            <p>Signed in as <b id="acct-email"></b>.</p>
+            <p class="acct-status" id="acct-status"></p>
+            <button class="btn ghost" id="acct-signout" type="button">Sign out</button>
+          </div>
+          <p class="acct-msg" id="acct-msg" role="status" aria-live="polite"></p>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
   <dialog id="veh-dialog" class="modal veh-modal" aria-labelledby="vd-title">
     <div class="modal-inner" id="veh-dialog-inner"></div>
   </dialog>
@@ -194,14 +228,16 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script src="vendor/leaflet/leaflet.js"></script>
-  <script src="data/places.js?v=13"></script>
+  <script src="data/places.js?v=14"></script>
   <script src="data/tile-index.js?v=13"></script>
   <script src="data/photos.js?v=13"></script>
   <script src="data/exact-spots.js?v=14"></script>
   <script src="data/collectibles.js?v=15"></script>
+  <script src="data/weapons.js?v=1"></script>
   <script src="data/vehicles.js?v=13"></script>
   <script src="data/vehicle-info.js?v=15"></script>
-  <script src="data/vehicle-images.js?v=13"></script>
-  <script src="app.js?v=15"></script>
+  <script src="data/vehicle-images.js?v=14"></script>
+  <script src="data/cloud-config.js?v=1"></script>
+  <script src="app.js?v=18"></script>
 </body>
 </html>

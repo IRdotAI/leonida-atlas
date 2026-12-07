@@ -26,13 +26,16 @@
   // v2: AHOL Street Art (photo-only, neighbourhood-level pins) is hidden by default — also for returning visitors
   // whose saved state predates that default; they can switch it back on and it then stays on.
   const STATE_V = 2;
-  const defaults = () => ({ v: STATE_V, found: {}, pins: {}, hidden: ["ahol-street-art"], owned: [], custom: [], reveal: false, base: "ingame", collapsed: ["regions", "counties", "neighbourhoods", "places"] });
+  const defaults = () => ({ v: STATE_V, found: {}, pins: {}, hidden: ["ahol-street-art"], owned: [], custom: [], reveal: false, collapsed: ["regions", "counties", "neighbourhoods", "places"], updatedAt: 0, syncedUid: "" });
   let state = defaults();
   try {
     const raw = localStorage.getItem(STORE_KEY);
     if (raw) state = JSON.parse(raw); // sanitizeState() below fills in defaults and migrates old saves
   } catch (_) { /* private mode etc. */ }
-  const save = () => { try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (_) {} };
+  // Every change is written to this browser straight away, so progress survives closing the tab — signed in or not.
+  // When signed in, the same state is also pushed to the cloud a moment later (see "accounts" near the end).
+  let cloudPush = () => {};
+  const save = () => { state.updatedAt = Date.now(); try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (_) {} cloudPush(); };
 
   // ---------------------------------------------------------------- icons
   const ICON = {
@@ -101,7 +104,8 @@
       }
     }
     clean.reveal = raw.reveal === true;
-    clean.base = raw.base === "official" ? "official" : "ingame";
+    if (Number.isFinite(raw.updatedAt) && raw.updatedAt > 0) clean.updatedAt = Math.min(raw.updatedAt, Date.now() + 864e5);
+    if (typeof raw.syncedUid === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(raw.syncedUid)) clean.syncedUid = raw.syncedUid;
     if (Array.isArray(raw.collapsed)) clean.collapsed = [...new Set(raw.collapsed.filter((k) => typeof k === "string" && ID.test(k)))];
     return clean;
   }
@@ -114,8 +118,7 @@
   const isUserPin = (setId, n) => !setById.get(setId).spots[n] && !!state.pins[itemKey(setId, n)];
 
   // ---------------------------------------------------------------- map
-  // Two base maps share one coordinate grid (the 1460 × 2000 grid of the official map, used by every
-  // position in data/). The custom CRS turns grid units into in-game metres with the coastline fit in
+  // Every position in data/ is on one 1460 × 2000 grid (originally measured on Rockstar's printed map). The custom CRS turns grid units into in-game metres with the coastline fit in
   // MAP.world2grid, so GTADB's in-game tiles (in metres) line up — and exact spots land on their real spot.
   const [[ga, gb, gc], [gd, ge, gf]] = MAP.world2grid, gdet = ga * ge - gb * gd;
   const GridProjection = {
@@ -127,13 +130,12 @@
   const CRS = L.extend({}, L.CRS.Simple, { projection: GridProjection, transformation: new L.Transformation(1 / 32, 512, -1 / 32, 512) });
   // Zoom numbers were tuned on the old image-only map; ZO shifts them to the same on-screen scale on this CRS.
   const ZO = 1.5;
-  const MAX_Z = { ingame: 7, official: 1.25 + ZO }; // in-game: tiles go to 2 px/m (z6), one step of overzoom on top
+  const MAX_Z = 7; // tiles go to 2 px/m (z6), one step of overzoom on top
   const map = L.map("map", {
-    crs: CRS, minZoom: -2 + ZO, maxZoom: MAX_Z[state.base], zoomSnap: 0.25, zoomDelta: 0.5, wheelPxPerZoomLevel: 90,
+    crs: CRS, minZoom: -2 + ZO, maxZoom: MAX_Z, zoomSnap: 0.25, zoomDelta: 0.5, wheelPxPerZoomLevel: 90,
     attributionControl: false, zoomControl: false, maxBoundsViscosity: 0.8,
   });
   const bounds = L.latLngBounds(ll([0, MAP_H]), ll([MAP_W, 0]));
-  const [cx0, cy0, cx1, cy1] = MAP.crop || [0, 0, MAP_W, MAP_H];
   // Keep markers hidden behind a loading state until the base map has actually drawn,
   // so the first paint is never a half-drawn strip with pins floating in the sea.
   const mapWrap = $(".map-wrap");
@@ -159,37 +161,14 @@
   });
   const tileZooms = Object.keys(TI).map(Number);
   const ingameLayer = new IngameTiles(MAP.tiles, {
-    minNativeZoom: Math.min(...tileZooms), maxNativeZoom: Math.max(...tileZooms), minZoom: -3 + ZO, maxZoom: MAX_Z.ingame, // minZoom: keep drawing (scaled-down level-0 tiles) when zoomed right out
+    minNativeZoom: Math.min(...tileZooms), maxNativeZoom: Math.max(...tileZooms), minZoom: -3 + ZO, maxZoom: MAX_Z, // minZoom: keep drawing (scaled-down level-0 tiles) when zoomed right out
     tileSize: 256, noWrap: true, keepBuffer: 3, className: "base-map ingame", attribution: MAP.tilesCredit,
   });
   ingameLayer.on("load", mapReady);
 
-  // Official "Visit Leonida" map: a ~100 KB preview first, the full image swaps in once decoded.
-  const officialLayer = L.layerGroup();
-  const baseImage = L.imageOverlay(MAP.image, L.latLngBounds(ll([cx0, cy1]), ll([cx1, cy0])), { className: "base-map", attribution: MAP.credit });
-  const previewImage = L.imageOverlay(MAP.preview || MAP.image, baseImage.getBounds(), { className: "base-map preview" });
-  let officialLoaded = false;
-  function loadOfficial() {
-    if (officialLoaded) return; officialLoaded = true;
-    previewImage.once("load", mapReady).once("error", mapReady).addTo(officialLayer);
-    // decode() can stall in background tabs, so never wait on it for more than a moment after "load"
-    baseImage.once("load", () => { const img = baseImage.getElement(); Promise.race([(img?.decode ? img.decode() : Promise.resolve()).catch(() => {}), wait(1500)]).then(() => { mapReady(); officialLayer.removeLayer(previewImage); }); });
-    baseImage.once("error", () => { mapReady(); toast("The full-detail map didn't load — showing the preview. Reload to try again.", 6000); });
-    baseImage.addTo(officialLayer);
-  }
   const attribution = L.control.attribution({ position: "bottomleft", prefix: false }).addTo(map);
-  function setBase(base, user) {
-    state.base = base === "official" ? "official" : "ingame";
-    const official = state.base === "official";
-    if (official) { loadOfficial(); map.removeLayer(ingameLayer); officialLayer.addTo(map); }
-    else { map.removeLayer(officialLayer); ingameLayer.addTo(map); }
-    map.setMaxZoom(MAX_Z[state.base]);
-    $("#map").classList.toggle("base-official", official);
-    $("#map").classList.toggle("base-ingame", !official);
-    $$("[data-base]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.base === state.base)));
-    if (user) { save(); toast(official ? "Showing the official “Visit Leonida” map" : "Showing the in-game map"); }
-  }
-  setBase(state.base);
+  ingameLayer.addTo(map);
+  $("#map").classList.add("base-ingame");
   map.setMaxBounds(bounds.pad(0.15));
   map.fitBounds(bounds, { padding: [10, 10] });
   L.control.zoom({ position: "bottomright" }).addTo(map);
@@ -228,8 +207,7 @@
   function placePopup(p) {
     const region = p.region ? regionById.get(p.region) : null;
     return `<div class="pop">
-      <div class="meta"><span class="tag official">official map</span>
-      <span class="tag approx">${esc(KIND[p.kind].label)}</span>${region ? `<span class="tag approx">${esc(region.name)}</span>` : ""}</div>
+      <div class="meta"><span class="tag approx">${esc(KIND[p.kind].label)}</span>${region ? `<span class="tag approx">${esc(region.name)}</span>` : ""}</div>
       <h3>${esc(p.name)}</h3><p>${esc(p.desc)}</p>
       <div class="actions"><button class="btn small" data-copy="${p.id}">Copy link</button></div></div>`;
   }
@@ -263,9 +241,9 @@
   // collectible markers
   const ACC = {
     exact: ["exact", "exact spot", "Placed from published in-game coordinates — the pin marks the actual spot."],
-    feature: ["seen", "on map feature", "Pinned on the feature printed on the official map that the guide names."],
+    feature: ["seen", "on map feature", "Pinned on the landmark the guide names."],
     area: ["seen", "in this area", "Pinned in the town or neighbourhood the guide names — the hint gives the exact spot."],
-    approx: ["approx", "approximate", "This place isn't printed on the official map, so the pin is our best estimate."],
+    approx: ["approx", "approximate", "This place has no name on the map, so the pin is our best estimate."],
   };
   // In-game photos (GTADB, CC BY 4.0, hand-checked). A pin on an exact spot shows the closest photo within ~45 m.
   const PHOTOS = window.PHOTOS || [];
@@ -293,6 +271,7 @@
     return `<div class="pop">
       <div class="meta"><span class="tag" style="background:color-mix(in srgb, ${s.color} 20%, transparent);color:${s.color}">${esc(s.name)}</span>${accTag}</div>
       <h3>#${n}${d?.name ? " · " + esc(d.name) : ""}</h3>
+      ${d?.img ? `<figure class="pop-car pop-weapon" style="--art:${s.color}"><img src="${esc(d.img)}" alt="${esc(d.name)}" decoding="async" /></figure>` : ""}
       ${d ? `<p class="where"><b>${esc(d.area)}</b>${d.hint ? " — " + esc(d.hint) : ""}</p>` : ""}
       ${user ? "" : nearPhotoHtml(d?.pos, d?.acc)}
       <p class="state">${found ? "✓ Marked as found." : "Not found yet."}${user ? " Drag the pin to adjust it." : ""}</p>
@@ -819,7 +798,6 @@
   });
 
   $("#add-pin").addEventListener("click", () => startPinning({ kind: "custom" }));
-  $$("[data-base]").forEach((b) => b.addEventListener("click", () => { if (b.dataset.base !== state.base) setBase(b.dataset.base, true); }));
   $("#show-all").addEventListener("click", () => { state.hidden = []; save(); applyVisibility(); });
   $("#hide-all").addEventListener("click", () => { state.hidden = ALL_LAYER_KEYS(); save(); applyVisibility(); });
 
@@ -1136,6 +1114,131 @@
   if (window.matchMedia("(hover: none), (pointer: coarse)").matches || navigator.maxTouchPoints > 0) $$("input[type=search]").forEach((i) => (i.placeholder = i.placeholder.replace(/\s*\( \/ \)$/, "")));
 
   if (/[?&]from404\b/.test(location.search)) history.replaceState(null, "", location.pathname + location.hash);
+
+  // ---------------------------------------------------------------- accounts (optional cloud copy of progress)
+  // Progress always lives in this browser (localStorage). Signing in (Firebase Auth) also keeps a copy in
+  // Firestore at users/{uid}, so it follows you to other devices. data/cloud-config.js switches it on.
+  const acct = $("#account"), acctBtn = $("#account-btn");
+  const CLOUD = window.CLOUD_CONFIG;
+  let fb = null, user = null, pushTimer = null;
+  const FB = "https://www.gstatic.com/firebasejs/11.0.2/";
+  const setAcctMsg = (msg, bad = false) => { const m = $("#acct-msg"); m.textContent = msg; m.classList.toggle("bad", bad); };
+  const authError = (e) => ({
+    "auth/invalid-email": "That email address doesn't look right.",
+    "auth/missing-password": "Enter a password.",
+    "auth/weak-password": "Use at least 6 characters for the password.",
+    "auth/email-already-in-use": "There's already an account with that email — sign in instead.",
+    "auth/invalid-credential": "Wrong email or password.",
+    "auth/user-not-found": "Wrong email or password.",
+    "auth/wrong-password": "Wrong email or password.",
+    "auth/too-many-requests": "Too many tries — wait a minute and try again.",
+    "auth/popup-closed-by-user": "The Google window was closed before signing in.",
+    "auth/network-request-failed": "Can't reach the sign-in service — check your connection.",
+  })[e?.code] || "Something went wrong — try again.";
+  // Combine two saves: everything ticked or added on either side is kept (so nothing found is ever lost).
+  function mergeStates(a, b) {
+    const out = sanitizeState(a);
+    for (const [k, v] of Object.entries(b.found || {})) out.found[k] = [...new Set([...(out.found[k] || []), ...v])].sort((x, y) => x - y);
+    for (const [k, v] of Object.entries(b.pins || {})) if (!out.pins[k]) out.pins[k] = v;
+    out.owned = [...new Set([...out.owned, ...(b.owned || [])])];
+    const ids = new Set(out.custom.map((c) => c.id));
+    for (const c of b.custom || []) if (!ids.has(c.id)) out.custom.push(c);
+    return out;
+  }
+  const progressOnly = (s) => JSON.stringify([s.found, s.pins, s.owned, s.custom]);
+  async function pushNow() {
+    if (!fb || !user) return;
+    clearTimeout(pushTimer); pushTimer = null;
+    try {
+      await fb.setDoc(fb.doc(fb.db, "users", user.uid), { state: JSON.stringify({ ...state, syncedUid: "" }), updatedAt: state.updatedAt });
+      setAcctStatus("Saved to your account");
+    } catch { setAcctStatus("Couldn't reach the cloud — progress is still saved in this browser", true); }
+  }
+  cloudPush = () => { if (fb && user) { clearTimeout(pushTimer); pushTimer = setTimeout(pushNow, 1500); } };
+  // Pull the account's copy and reconcile it with this browser's.
+  async function syncFromCloud() {
+    if (!fb || !user) return;
+    let remote = null;
+    try {
+      const snap = await fb.getDoc(fb.doc(fb.db, "users", user.uid));
+      if (snap.exists()) remote = sanitizeState(JSON.parse(snap.data().state));
+    } catch { setAcctStatus("Couldn't reach the cloud — progress is still saved in this browser", true); return; }
+    const before = progressOnly(state);
+    let next;
+    if (!remote) next = state;                                   // new account: upload this browser's progress
+    else if (state.syncedUid !== user.uid) next = mergeStates(state, remote); // first sign-in here: combine both
+    else if (remote.updatedAt > state.updatedAt) next = { ...remote, hidden: state.hidden, collapsed: state.collapsed, reveal: state.reveal };
+    else next = state;                                           // this browser is newer
+    next.syncedUid = user.uid;
+    const changed = progressOnly(next) !== before;
+    state = next;
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (_) {}
+    if (!remote || progressOnly(remote) !== progressOnly(state)) await pushNow(); else setAcctStatus("Saved to your account");
+    if (changed) { toast("Loaded your progress from your account"); setTimeout(() => location.reload(), 900); }
+  }
+  function setAcctStatus(msg, bad = false) { const s = $("#acct-status"); if (s) { s.textContent = msg; s.classList.toggle("bad", bad); } }
+  function renderAccount() {
+    const signedIn = !!user;
+    acctBtn.classList.toggle("signed-in", signedIn);
+    acctBtn.title = signedIn ? `Signed in as ${user.email || "you"}` : "Sign in to save progress to an account";
+    $("#acct-label").textContent = signedIn ? "Account" : "Sign in";
+    $("#acct-out").hidden = signedIn; $("#acct-in").hidden = !signedIn;
+    if (signedIn) $("#acct-email").textContent = user.email || "Google account";
+  }
+  async function startCloud() {
+    if (!CLOUD || fb) return !!fb;
+    try {
+      const [app, auth, store] = await Promise.all([import(FB + "firebase-app.js"), import(FB + "firebase-auth.js"), import(FB + "firebase-firestore.js")]);
+      const a = app.initializeApp(CLOUD), au = auth.getAuth(a);
+      fb = { ...auth, ...store, auth: au, db: store.getFirestore(a) };
+      auth.onAuthStateChanged(au, (u) => { user = u; renderAccount(); if (u) syncFromCloud(); });
+      return true;
+    } catch { return false; }
+  }
+  acctBtn.addEventListener("click", async () => {
+    setAcctMsg("");
+    $("#acct-off").hidden = !!CLOUD; $("#acct-forms").hidden = !CLOUD;
+    renderAccount(); acct.showModal();
+    if (CLOUD && !(await startCloud())) setAcctMsg("Couldn't load the sign-in service — check your connection.", true);
+  });
+  acct.addEventListener("click", (e) => { if (e.target === acct || e.target.closest("[data-close-account]")) acct.close(); });
+  $$("[data-acct-tab]").forEach((b) => b.addEventListener("click", () => {
+    const up = b.dataset.acctTab === "up";
+    $$("[data-acct-tab]").forEach((x) => x.setAttribute("aria-selected", String(x === b)));
+    $("#acct-submit").textContent = up ? "Create account" : "Sign in";
+    $("#acct-pass").autocomplete = up ? "new-password" : "current-password";
+    $("#acct-form").dataset.mode = up ? "up" : "in"; setAcctMsg("");
+  }));
+  $("#acct-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!(await startCloud())) return setAcctMsg("Couldn't load the sign-in service — check your connection.", true);
+    const email = $("#acct-user").value.trim(), pass = $("#acct-pass").value, up = e.target.dataset.mode === "up";
+    setAcctMsg(up ? "Creating your account…" : "Signing in…");
+    try {
+      await (up ? fb.createUserWithEmailAndPassword : fb.signInWithEmailAndPassword)(fb.auth, email, pass);
+      $("#acct-pass").value = ""; setAcctMsg(up ? "Account created — your progress is now saved to it." : "Signed in.");
+    } catch (err) { setAcctMsg(authError(err), true); }
+  });
+  $("#acct-google").addEventListener("click", async () => {
+    if (!(await startCloud())) return setAcctMsg("Couldn't load the sign-in service — check your connection.", true);
+    try { await fb.signInWithPopup(fb.auth, new fb.GoogleAuthProvider()); setAcctMsg("Signed in."); }
+    catch (err) { setAcctMsg(authError(err), true); }
+  });
+  $("#acct-reset").addEventListener("click", async () => {
+    const email = $("#acct-user").value.trim();
+    if (!email) return setAcctMsg("Type your email above first, then tap “Forgot password?”.", true);
+    if (!(await startCloud())) return;
+    try { await fb.sendPasswordResetEmail(fb.auth, email); setAcctMsg("If that email has an account, a reset link is on its way."); }
+    catch (err) { setAcctMsg(authError(err), true); }
+  });
+  $("#acct-signout").addEventListener("click", async () => {
+    if (pushTimer) await pushNow();
+    await fb.signOut(fb.auth); setAcctStatus("");
+    toast("Signed out — your progress stays saved in this browser");
+  });
+  // Already signed in on this device? Restore the session quietly in the background.
+  if (CLOUD) setTimeout(startCloud, 1200);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden" && pushTimer) pushNow(); else if (document.visibilityState === "visible" && user) syncFromCloud(); });
 
   // ---------------------------------------------------------------- boot
   renderSidebar();
