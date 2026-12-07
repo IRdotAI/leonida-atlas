@@ -193,14 +193,15 @@
       iconSize: [26, 32], iconAnchor: [13, 31], popupAnchor: [0, -36], tooltipAnchor: [0, -30],
     });
   }
-  // Area-level collectibles are round number badges that hang *below* their point (anchor at the top edge),
-  // so a grid of them under a place name never reaches up over the printed letters.
+  // Small teardrop pins. Area-level ones hang in a grid *below* their place name (anchor at the top edge), so
+  // they never reach up over the letters; the number inside only shows once zoomed in.
+  const miniPin = (color, n) => `<i style="--c:${color}"></i><b>${n}</b>`;
   function badgeIcon(color, n, extra = "", [dx, dy] = [0, 0]) {
-    return L.divIcon({ className: `pin badge ${extra}`, html: `<b style="--c:${color}">${n}</b>`, iconSize: [18, 18], iconAnchor: [9 - dx, -dy], popupAnchor: [dx, dy - 2] });
+    return L.divIcon({ className: `pin badge ${extra}`, html: miniPin(color, n), iconSize: [18, 22], iconAnchor: [9 - dx, -dy], popupAnchor: [dx, dy - 2] });
   }
-  // Exact / on-feature spots: a small dot centred on the spot itself (much less of the printed map hidden than a tall pin).
+  // Exact / on-feature spots: the pin's tip sits on the spot itself.
   function spotIcon(color, n, extra = "") {
-    return L.divIcon({ className: `pin badge spot ${extra}`, html: `<b style="--c:${color}">${n}</b>`, iconSize: [18, 18], iconAnchor: [9, 9], popupAnchor: [0, -8] });
+    return L.divIcon({ className: `pin badge spot ${extra}`, html: miniPin(color, n), iconSize: [18, 22], iconAnchor: [9, 21], popupAnchor: [0, -22] });
   }
   const POPUP_OPTS = { autoPanPaddingTopLeft: [20, 90], autoPanPaddingBottomRight: [20, 40], maxWidth: 300 };
 
@@ -328,7 +329,7 @@
       const label = `${c.area}: ${vis.length} markers${left < vis.length ? `, ${left} still to find` : ""} — zoom in to see them`;
       L.marker(at, {
         icon: L.divIcon({ className: "cluster" + (left ? "" : " done"), iconSize: [0, 0], iconAnchor: [0, -gap],
-          html: `<span>${colors.map((col) => `<i style="background:${col}"></i>`).join("")}<b>${left ? left : "✓"}</b></span>` }),
+          html: `<span style="--c:${colors[0]}"><i></i><b>${left ? left : "✓"}</b></span>` }),
         title: label, keyboard: true,
       }).on("click", (e) => { map.flyTo(e.target.getLatLng(), Math.max(map.getZoom(), Z_NEAR + 0.5), { duration: 0.6 }); })
         .addTo(clusterLayer);
@@ -360,7 +361,7 @@
     if (old) layerOf("standouts").removeLayer(old);
     const inGrid = standoutInGrid.has(v.id);
     const g = inGrid ? gridPos.get(key) : null;
-    const m = L.marker(g ? g.at : ll(sp.pos), { icon: (inGrid ? badgeIcon : pinIcon)("#ff9f45", "★", "standout-pin" + (state.owned.includes(v.id) ? " found" : ""), g?.off), title: `${standoutTitle(v)} — ${isRevealed(v) ? sp.area : standoutPlace.get(v.id) || sp.area}`, riseOnHover: true })
+    const m = L.marker(g ? g.at : ll(sp.pos), { icon: (inGrid ? badgeIcon : spotIcon)("#ff9f45", "★", "standout-pin" + (state.owned.includes(v.id) ? " found" : ""), g?.off), title: `${standoutTitle(v)} — ${isRevealed(v) ? sp.area : standoutPlace.get(v.id) || sp.area}`, riseOnHover: true })
       .bindPopup(() => standoutPopup(v), POPUP_OPTS);
     m.addTo(layerOf("standouts")); markers.set(key, m);
   }
@@ -578,6 +579,11 @@
     h += `${secOpen("standouts")}${sectionHead("standouts", "Standout vehicles", `<button class="mini-btn" data-reveal-toggle aria-pressed="${state.reveal}">${state.reveal ? "Hide names" : "Reveal names"}</button>`, STANDOUTS.length)}
       <div data-standout-list>${standoutRows()}</div></div>`;
     h += `${secOpen("custom")}${sectionHead("custom", "My pins")}<div data-custom-list>${customListHtml()}</div></div>`;
+    // The vehicle catalogue, so map search finds cars too ("cheetah 95"); only shown while searching.
+    // Hidden standouts stay out of it (their names are the spoiler), revealed ones are already listed above.
+    h += `<div class="section search-only" data-section="vehicles-search"><div class="section-head"><h2><span class="sec-plain">Vehicles</span></h2></div>
+      ${window.VEHICLES.filter((v) => !v.standout).map((v) => `<button class="row" data-veh-open="${v.id}" data-search="${esc(norm(`vehicle car ${v.name} ${v.brand} ${v.cls} ${v.group}`))}" style="--c:#7aa2ff">
+        <span class="ico">${ICON.garage}</span><span class="txt"><span class="ttl">${esc(v.name)}</span><span class="sub">${esc([v.brand, v.cls].filter(Boolean).join(" · "))} — vehicle details</span></span></button>`).join("")}</div>`;
     h += `<p class="no-results" id="no-results" hidden>Nothing matches your search.</p>`;
     listEl.innerHTML = h;
     applyVisibility();
@@ -656,7 +662,7 @@
         const hit = !q || matchAll(el.dataset.search, words) || itemHits.has(el.dataset.set);
         el.hidden = !hit; if (hit) secAny = true;
       }
-      sec.hidden = !!q && !secAny;
+      sec.hidden = (!!q && !secAny) || (!q && sec.classList.contains("search-only"));
       if (!sec.hidden) any = true;
     }
     $("#no-results").hidden = any;
@@ -683,6 +689,7 @@
 
   // sidebar clicks
   listEl.addEventListener("click", (e) => {
+    const vo = e.target.closest("[data-veh-open]"); if (vo) { openVehicle(vo.dataset.vehOpen); return; }
     const t = e.target.closest("button, input");
     if (!t) return;
     if (t.dataset.eye) return setVisible(t.dataset.eye, state.hidden.includes(t.dataset.eye));
@@ -892,7 +899,8 @@
   const carArt = (v, veiled = false) => !veiled && hasCarImg.has(v.id)
     ? `<img class="car" src="assets/vehicles/${v.id}.webp" alt="${esc(v.name)}" loading="lazy" decoding="async" />` : silFor(v);
   const brandLogo = (v, veiled = false) => !veiled && v.brand && hasBrandImg.has(brandSlug(v.brand))
-    ? `<img class="brand-logo" src="assets/brands/${brandSlug(v.brand)}.png" alt="${esc(v.brand)}" title="${esc(v.brand)}" loading="lazy" />` : "";
+    ? `<img class="brand-logo" src="assets/brands/${brandSlug(v.brand)}.png" alt="${esc(v.brand)}" title="${esc(v.brand)}" loading="lazy" />`
+    : !veiled && v.brand ? `<span class="brand-logo brand-mark" title="${esc(v.brand)}">${esc(v.brand)}</span>` : ""; // no logo image yet: a wordmark in the same spot
   const silFor = (v) => (/boomazoom|fan-e|nimbe|ragno/i.test(v.name) ? SIL.scooter : SIL[SIL_BY_CLASS[v.cls]] || SIL.truck);
 
   // Variants that share a model name (e.g. '65 / '67 Dominator, '20 / '80 Impaler, Ultimate Edition Cheetah) get a label that says how they differ.

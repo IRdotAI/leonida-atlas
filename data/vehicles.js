@@ -163,15 +163,15 @@ Shift-E Fan-E | Shift-E | Bicycle & Scooter
 Taci Ragno | Taci | Bicycle & Scooter`,
     "Commercial": `
 '80 Interstate Yankee | Interstate | Service & Utility
-'81 Jobuilt Phantom Custom | Jobuilt | Truck
+'81 JoBuilt Phantom Custom | JoBuilt | Truck
 '97 Interstate Benson | Interstate | Truck
 B3000 Excavator | - | Construction
 Cartright Biff | Cartright | Truck
 Cartright Hauler | Cartright | Truck
 Declasse D7700 | Declasse | Truck
 HVY Bulldozer | HVY | Construction
-Jobuilt MB2-10 | Jobuilt | Truck
-Jobuilt Rubble | Jobuilt | Truck
+JoBuilt MB2-10 | JoBuilt | Truck
+JoBuilt Rubble | JoBuilt | Truck
 Lifta | - | Service & Utility
 Maibatsu Iota | Maibatsu | Truck
 Maibatsu Mule | Maibatsu | Truck
@@ -202,8 +202,8 @@ Calder Yakuruna | Calder | Yacht & Cruiser
 Clarion | - | Work Boat
 Crest Kayak | Crest | Kayak & Paddle
 Hulls Sea Enchantress | Hulls | Yacht & Cruiser
-Lure Predator L20S | Lure | Speedboat
-Lure Predator L35P | Lure | Speedboat
+Lure Predator L20S | Lure Predator | Speedboat
+Lure Predator L35P | Lure Predator | Speedboat
 Nagasaki Tao | Nagasaki | Speedboat
 Rugger Hemming | Rugger | Work Boat
 Rugger Rhode | Rugger | Work Boat

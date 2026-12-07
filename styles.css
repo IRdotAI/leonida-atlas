@@ -239,9 +239,10 @@ select {
 .leaflet-labels-pane { pointer-events: none; }
 .plabel span { position: absolute; left: 0; top: 0; transform: translate(-50%, -50%); white-space: nowrap; pointer-events: none;
   color: #fff; font: 600 12px/1.1 var(--font); letter-spacing: .01em;
+  padding: 1px 5px 2px; border-radius: 5px; background: rgba(10, 24, 36, .62);
   text-shadow: 0 0 2px rgba(10,30,45,.95), 0 0 6px rgba(10,30,45,.7), 0 1px 2px rgba(10,30,45,.9); }
-.plabel-regions span { font: 800 17px/1 var(--display); letter-spacing: .03em; }
-.plabel-counties span { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .28em; color: rgba(255,255,255,.88); }
+.plabel-regions span { background: rgba(10, 24, 36, .5); padding: 2px 7px 3px; font: 800 17px/1 var(--display); letter-spacing: .03em; }
+.plabel-counties span { background: none; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .28em; color: rgba(255,255,255,.88); }
 .plabel-neighbourhoods span { font-size: 11px; font-weight: 600; color: #f3f6ff; }
 #map.hide-regions .plabel-regions, #map.hide-counties .plabel-counties,
 #map.hide-places .plabel-places, #map.hide-neighbourhoods .plabel-neighbourhoods { display: none; }
@@ -570,33 +571,41 @@ kbd { font: 600 11px ui-monospace, monospace; padding: 2px 6px; border-radius: 5
 .money dt { color: var(--muted); font-size: 13px; }
 .money dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
 
-/* Area badges: hang below the place name in a grid; only shown zoomed in (z-near). */
-.pin.badge { width: 18px; height: 18px; }
+/* Mini pins (area grids and exact spots): small teardrops, numbers only when zoomed in. */
+.pin.badge { width: 18px; height: 22px; }
+.pin.badge i {
+  position: absolute; left: 1px; top: 0; width: 16px; height: 16px; box-sizing: border-box; border-radius: 50% 50% 50% 0;
+  transform: rotate(-45deg); background: var(--c); border: 2px solid #fff; box-shadow: 0 2px 5px rgba(0, 0, 0, .5); transition: transform .15s;
+}
 .pin.badge b {
-  display: grid; place-items: center; width: 18px; height: 18px; box-sizing: border-box; border-radius: 50%;
-  background: var(--c); color: #fff; font: 800 9.5px/1 var(--font); letter-spacing: -.3px;
-  border: 2px solid rgba(8, 10, 18, .85); box-shadow: 0 1px 4px rgba(0, 0, 0, .55); text-shadow: 0 1px 1px rgba(0,0,0,.35);
+  position: absolute; left: 1px; top: 0; width: 16px; height: 16px; display: grid; place-items: center;
+  color: #fff; font: 800 8.5px/1 var(--font); letter-spacing: -.3px; text-shadow: 0 1px 1px rgba(0,0,0,.45);
 }
-.pin.badge.found b { filter: grayscale(.7) brightness(.7); border-color: var(--teal); }
-.pin.badge:hover b, .pin.badge:focus-visible b { transform: scale(1.25); }
-.pin.badge.pulse b { animation: pulse 1.2s ease-out 2; }
+.pin.badge.found i { filter: grayscale(.7) brightness(.7); border-color: var(--teal); }
+.pin.badge:hover i, .pin.badge:focus-visible i { transform: translate(0, -1px) rotate(-45deg) scale(1.2); }
+.pin.badge.pulse i { animation: pulse 1.2s ease-out 2; }
 #map:not(.z-near) .pin.badge:not(.spot) { display: none; }
-/* exact-spot dots shrink to plain coloured dots when zoomed out */
-#map.z-mid .pin.badge.spot b { transform: scale(.7); }
-#map.z-far .pin.badge.spot b { transform: scale(.45); color: transparent; text-shadow: none; border-width: 3px; }
+#map:not(.z-near) .pin.badge b { display: none; }
+#map.z-mid .pin.badge.spot i { transform: translate(0, 2.5px) rotate(-45deg) scale(.78); }
+#map.z-far .pin.badge.spot i { transform: translate(0, 4px) rotate(-45deg) scale(.62); }
 #map.z-near .cluster { display: none; }
+/* Zoomed out, each area grid becomes one dark pin with how many are left to find */
 .cluster { width: 0; height: 0; }
-.cluster span {
-  position: absolute; left: 0; top: 0; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 2px;
-  padding: 2px 6px 2px 4px; border-radius: 999px; background: rgba(12, 14, 24, .88); border: 1px solid rgba(255,255,255,.22);
-  box-shadow: 0 1px 5px rgba(0,0,0,.5); cursor: pointer; white-space: nowrap;
+.cluster span { position: absolute; left: -12px; top: 0; width: 24px; height: 30px; cursor: pointer; }
+.cluster span i {
+  position: absolute; left: 1px; top: 0; width: 22px; height: 22px; box-sizing: border-box; border-radius: 50% 50% 50% 0; transform: rotate(-45deg);
+  background: rgba(12, 14, 24, .92); border: 2px solid var(--c); box-shadow: 0 2px 6px rgba(0,0,0,.55);
 }
-.cluster i { width: 7px; height: 7px; border-radius: 50%; display: block; }
-.cluster b { color: #fff; font: 800 10px/1 var(--font); margin-left: 2px; }
+.cluster span b { position: absolute; left: 1px; top: 0; width: 22px; height: 22px; display: grid; place-items: center; color: #fff; font: 800 9.5px/1 var(--font); }
 .cluster.done span { opacity: .6; }
-.cluster:hover span { border-color: #fff; }
-#map.z-far .cluster span { transform: translateX(-50%) scale(.8); transform-origin: 50% 0; }
-#map.z-far .cluster i:not(:first-child), #map.z-mid .cluster i:nth-child(n+3) { display: none; }
+.cluster:hover span i { border-color: #fff; }
+#map.z-far .cluster span { transform: scale(.8); transform-origin: 50% 0; }
 .tag.exact { background: rgba(45, 226, 160, 0.16); color: #5ff0b8; }
 .side-loading { display: flex; align-items: center; gap: 10px; padding: 18px 16px; color: var(--muted); font-size: 13px; margin: 0; }
 .side-loading .spinner { width: 16px; height: 16px; border-width: 2px; border-color: rgba(255,255,255,.15); border-top-color: var(--text); }
+
+.sec-plain { display: inline-block; padding: 10px 0 6px; font-size: 13px; font-weight: 700; color: var(--muted); text-transform: none; }
+/* Brands with no logo image: their name as a small wordmark in the logo's place */
+.brand-logo.brand-mark { width: auto; max-width: 96px; height: 22px; padding: 0 7px; display: grid; place-items: center; box-sizing: border-box;
+  color: #141a2c; font: 800 9.5px/1 var(--display, var(--font)); letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pop-car .brand-logo.brand-mark, .vd-art .brand-logo.brand-mark { width: auto; height: 20px; font-size: 9px; }
