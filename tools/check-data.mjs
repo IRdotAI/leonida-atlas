@@ -4,7 +4,7 @@ import vm from "node:vm";
 
 const ctx = { window: {} };
 vm.createContext(ctx);
-for (const f of ["places", "exact-spots", "collectibles", "weapons", "vehicles", "vehicle-info"]) {
+for (const f of ["places", "exact-spots", "collectibles", "weapons", "vehicles", "vehicle-info", "standouts"]) {
   vm.runInContext(readFileSync(new URL(`../data/${f}.js`, import.meta.url), "utf8"), ctx, { filename: `${f}.js` });
 }
 const { PLACES, COLLECTIBLE_GROUPS, VEHICLES, MAP_INFO } = ctx.window;

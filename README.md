@@ -11,7 +11,7 @@ An interactive, **spoiler-free** map of the State of Leonida, on a detailed in-g
 - **Collectibles.** 25 sets with 716 items, **678 on the map — 508 at their exact in-game spot** (coordinates from gta6map.io). The rest are placed from the PowerPyx written guides and labelled *on map feature*, *in this area* or *approximate*. Tick items off as you find them. For items no source has located yet, **Pin** your own spot, and drag it to adjust.
 - **Unique weapons.** 91 one-off weapons at their exact spot (`data/weapons.js`), with a picture of each. Weapons only given out in story missions are left out.
 - **My pins.** Drop and rename your own markers.
-- **Vehicles.** 218 named models from the mygta.gg list, with search, category chips, brand filter, sorting and a "My garage" tracker. Tap a card for a detail view with garage ratings, description, where to find it and price info. The 20 standout vehicles stay hidden until you reveal them, and 19 of them have a marker on the map.
+- **Vehicles.** 218 named models from the mygta.gg list plus 228 more standouts from GTABase (446 in all), with search, category chips, brand filter, sorting and a "My garage" tracker. Tap a card for a detail view with garage ratings, description, where to find it and price info. All 248 standout vehicles stay hidden until you reveal them, and every one of them has a marker on the map.
 - **Saved locally.** Progress lives in `localStorage`. You can export and import it as JSON.
 - **Works everywhere.** Desktop sidebar on large screens, swipe-up bottom sheet on phones. Supports keyboard shortcuts (`/`, `M`, `V`, `Esc`) and deep links such as `#/map/little-cuba` and `#/vehicles/Boats`.
 
@@ -33,6 +33,7 @@ node tools/serve.mjs   # then open http://localhost:5173
 | `data/collectibles.js` | Collectible sets as compact `n \| name \| area[@x,y] \| hint` lines, resolved to map positions from the place names. |
 | `data/exact-spots.js` | Exact in-game positions for 508 items (gta6map.io coordinates converted to this grid), plus items our guide list lacked. Overrides the area estimates. |
 | `data/vehicles.js` | One vehicle per line: `Name \| Brand \| Class`. |
+| `data/standouts.js` | The extra standouts from GTABase, each with its exact spot (generated). |
 | `data/vehicle-info.js` | Per-vehicle ratings, where-to-find text, description, standout map spots, plus op.gg registration costs, sell values and extra ratings. |
 
 When you hover over the map, the bottom-left corner shows `x · y` coordinates, so you can read off positions. Run `node tools/check-data.mjs` to validate your edits.
