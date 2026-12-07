@@ -349,7 +349,7 @@
       <h3>${esc(standoutTitle(v))}</h3>
       ${shown && hasCarImg.has(v.id) ? `<figure class="pop-car" style="--art:hsl(${hueOf(v)} 85% 68%)">${brandLogo(v)}<img src="assets/vehicles/${v.id}.webp" alt="${esc(v.name)}" decoding="async" /></figure>` : ""}
       ${shown ? `<p class="where"><b>${esc(sp.area)}</b> — ${esc(info.where)}</p><p>${esc(info.desc)}</p>${nearPhotoHtml(sp.pos, sp.acc)}`
-              : `<p class="where"><b>${esc(standoutPlace.get(v.id) || sp.area)}</b> — a one-off vehicle is parked around here.</p><p class="state">The name and exact spot are hidden so you can discover it yourself.</p>`}
+              : `<p class="where"><b>${esc(standoutPlace.get(v.id) || sp.area)}</b> — a one-off vehicle is parked ${sp.acc === "exact" ? "right here" : "around here"}.</p><p class="state">The name is hidden so you can discover it yourself.</p>`}
       <div class="actions">${shown ? `<button class="btn small" data-veh-open="${v.id}">Vehicle details</button><button class="btn small ${owned ? "" : "primary"}" data-own-pop="${v.id}">${owned ? "In my garage ✓" : "Add to garage"}</button>`
                                     : `<button class="btn small primary" data-reveal-one="${v.id}">Reveal this one</button>`}</div></div>`;
   }
@@ -358,32 +358,23 @@
     const sp = VINFO[v.name].spot; if (!sp) return;
     const key = standoutKey(v), old = markers.get(key);
     if (old) layerOf("standouts").removeLayer(old);
-    // A standout with an exact spot waits in its town's grid while hidden, and moves to the spot once revealed.
-    const inGrid = standoutInGrid.has(v.id) && !(sp.acc === "exact" && isRevealed(v));
+    const inGrid = standoutInGrid.has(v.id);
     const g = inGrid ? gridPos.get(key) : null;
     const m = L.marker(g ? g.at : ll(sp.pos), { icon: (inGrid ? badgeIcon : pinIcon)("#ff9f45", "★", "standout-pin" + (state.owned.includes(v.id) ? " found" : ""), g?.off), title: `${standoutTitle(v)} — ${isRevealed(v) ? sp.area : standoutPlace.get(v.id) || sp.area}`, riseOnHover: true })
       .bindPopup(() => standoutPopup(v), POPUP_OPTS);
     m.addTo(layerOf("standouts")); markers.set(key, m);
   }
-  // Standouts whose spot is only "somewhere in <town>" join that town's badge grid instead of sitting on its name;
-  // so do hidden standouts with an exact spot, so the pin doesn't give the spot away before it's revealed.
+  // Standouts whose spot is only "somewhere in <town>" join that town's badge grid instead of sitting on its name.
+  // Ones with an exact spot always sit on it; only the name stays hidden until revealed.
   const GAP = { regions: 30, counties: 30, neighbourhoods: 16, places: 16 };
   const placeByName = new Map([...placeById.values()].map((p) => [p.name.toLowerCase(), p]));
   const standoutInGrid = new Set(), standoutPlace = new Map(); // id -> town whose grid a hidden standout waits in
-  const nearestTown = ([x, y]) => {
-    let best = null, bd = Infinity;
-    for (const p of placeById.values()) if (p.kind === "places" || p.kind === "neighbourhoods") {
-      const d = Math.hypot(p.pos[0] - x, p.pos[1] - y); if (d < bd) { bd = d; best = p; }
-    }
-    return best;
-  };
   for (const v of STANDOUTS) {
     const sp = VINFO[v.name].spot;
-    const p = sp && sp.acc !== "feature" && (placeByName.get(sp.area.toLowerCase()) || (sp.acc === "exact" ? nearestTown(sp.pos) : null));
+    const p = sp && sp.acc !== "feature" && sp.acc !== "exact" && placeByName.get(sp.area.toLowerCase());
     if (!p) continue;
     standoutInGrid.add(v.id); standoutPlace.set(v.id, p.name);
-    joinCluster(p.pos.join(","), [p.pos[0], p.pos[1] + GAP[p.kind]], p.name, { layer: "standouts", key: standoutKey(v), color: "#ff9f45", done: () => state.owned.includes(v.id), user: () => sp.acc === "exact" && isRevealed(v),
-      icon: (off) => badgeIcon("#ff9f45", "★", "standout-pin" + (state.owned.includes(v.id) ? " found" : ""), off) });
+    joinCluster(p.pos.join(","), [p.pos[0], p.pos[1] + GAP[p.kind]], p.name, { layer: "standouts", key: standoutKey(v), color: "#ff9f45", done: () => state.owned.includes(v.id), icon: (off) => badgeIcon("#ff9f45", "★", "standout-pin" + (state.owned.includes(v.id) ? " found" : ""), off) });
   }
   STANDOUTS.forEach(addStandoutMarker);
 
