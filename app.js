@@ -26,7 +26,7 @@
   // v2: AHOL Street Art (photo-only, neighbourhood-level pins) is hidden by default — also for returning visitors
   // whose saved state predates that default; they can switch it back on and it then stays on.
   const STATE_V = 2;
-  const defaults = () => ({ v: STATE_V, found: {}, pins: {}, hidden: ["ahol-street-art"], owned: [], custom: [], reveal: false, collapsed: ["regions", "counties", "neighbourhoods", "places"], updatedAt: 0, syncedUid: "" });
+  const defaults = () => ({ v: STATE_V, found: {}, pins: {}, hidden: ["ahol-street-art"], owned: [], custom: [], reveal: false, hideFound: false, collapsed: ["regions", "counties", "neighbourhoods", "places"], updatedAt: 0, syncedUid: "" });
   let state = defaults();
   try {
     const raw = localStorage.getItem(STORE_KEY);
@@ -47,6 +47,8 @@
     eye: '<svg viewBox="0 0 24 24"><path d="M12 5C7 5 2.7 8.1 1 12c1.7 3.9 6 7 11 7s9.3-3.1 11-7c-1.7-3.9-6-7-11-7zm0 11a4 4 0 1 1 0-8 4 4 0 0 1 0 8zm0-6a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></svg>',
     eyeOff: '<svg viewBox="0 0 24 24"><path d="M2 4.3 3.3 3 21 20.7 19.7 22l-3.1-3.1A11.6 11.6 0 0 1 12 19c-5 0-9.3-3.1-11-7a12.3 12.3 0 0 1 3.9-4.9L2 4.3zM12 5c5 0 9.3 3.1 11 7a12 12 0 0 1-3.2 4.4l-2.9-2.9A4.9 4.9 0 0 0 12 7c-.5 0-1 .1-1.5.2L8.2 4.9C9.4 5.3 10.7 5 12 5z"/></svg>',
     caret: '<svg class="caret" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6z"/></svg>',
+    list: '<svg viewBox="0 0 24 24"><path d="M4 6h2v2H4zm4 0h12v2H8zm-4 5h2v2H4zm4 0h12v2H8zm-4 5h2v2H4zm4 0h12v2H8z"/></svg>',
+    check: '<svg viewBox="0 0 24 24"><path d="M9.5 16.2L5.3 12l-1.4 1.4 5.6 5.6L20.1 8.4 18.7 7z"/></svg>',
     garage: '<svg viewBox="0 0 24 24"><path d="M12 3 2 9v12h4v-8h12v8h4V9L12 3zm-4 12v2h8v-2H8zm0 4v2h8v-2H8z"/></svg>',
   };
   const KIND = {
@@ -104,6 +106,7 @@
       }
     }
     clean.reveal = raw.reveal === true;
+    clean.hideFound = raw.hideFound === true;
     if (Number.isFinite(raw.updatedAt) && raw.updatedAt > 0) clean.updatedAt = Math.min(raw.updatedAt, Date.now() + 864e5);
     if (typeof raw.syncedUid === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(raw.syncedUid)) clean.syncedUid = raw.syncedUid;
     if (Array.isArray(raw.collapsed)) clean.collapsed = [...new Set(raw.collapsed.filter((k) => typeof k === "string" && ID.test(k)))];
@@ -516,6 +519,16 @@
       b.setAttribute("aria-pressed", String(!off));
       b.setAttribute("aria-label", `${off ? "Show" : "Hide"} ${b.dataset.label} on map`);
     });
+    $$("[data-tile]").forEach((t) => {
+      const id = t.dataset.tile, off = state.hidden.includes(id), s = setById.get(id);
+      t.classList.toggle("off", off);
+      const b = t.querySelector("[data-toggle]");
+      b.setAttribute("aria-pressed", String(!off));
+      b.setAttribute("aria-label", `${s.name}: ${off ? "hidden on the map, tap to show" : "shown on the map, tap to hide"}`);
+      const where = off ? "Hidden on map" : spotCount(s) < s.count ? `${spotCount(s)} on map` : "";
+      t.querySelector("[data-cat-sub]").textContent = [off ? "" : tileCity(s), where].filter(Boolean).join(" · ") || "On map";
+    });
+    $("#map").classList.toggle("hide-found", !!state.hideFound);
   }
   function setVisible(key, on) {
     state.hidden = state.hidden.filter((k) => k !== key);
@@ -715,18 +728,41 @@
     }).join("");
   }
 
+  // A category tile: tap it to show or hide that set on the map; the small list button opens its items.
+  // Tiles are narrow, so the city a card team belongs to moves to the small line ("Swingers" / "Liberty City").
+  const CITY_PREFIX = /^(Vice City|Liberty City|Los Santos)\s+/;
+  const tileName = (s) => s.name.replace(CITY_PREFIX, "").replace(/^The\s+/, "").replace(/:.*$/, "");
+  const tileCity = (s) => s.name.match(CITY_PREFIX)?.[1] || "";
+  function catTile(s) {
+    const f = foundCount(s.id);
+    return `<div class="cat" data-tile="${s.id}" data-search="${esc(norm(s.name + " " + s.group))}" style="--c:${s.color}">
+      <button class="cat-main" data-toggle="${s.id}" title="${esc(setSub(s))}">
+        <span class="cat-side"><span class="cat-ico">${setGlyph(s.id)}</span><span class="cat-count ${f === s.count ? "done" : ""}" data-count2="${s.id}">${f}/${s.count}</span></span>
+        <span class="cat-txt"><span class="cat-name">${esc(tileName(s))}</span><span class="cat-sub" data-cat-sub="${s.id}"></span></span>
+      </button>
+      <button class="cat-list" data-expand="${s.id}" aria-expanded="${openSets.has(s.id)}" aria-label="List every ${esc(s.name)} item" title="List items">${ICON.list}</button>
+    </div>`;
+  }
+  const groupFound = (g) => g.sets.reduce((n, s) => n + foundCount(s.id), 0);
+  const groupTotal = (g) => g.sets.reduce((n, s) => n + s.count, 0);
   function renderSidebar() {
-    let h = "";
-    for (const kind of ["regions", "counties", "neighbourhoods", "places"])
-      h += `${secOpen(kind)}${sectionHead(kind, kind === "regions" ? "Regions" : KIND[kind].label, "", P[kind].length)}${P[kind].map((p) => placeRow(p, kind)).join("")}</div>`;
+    let h = `<div class="quick-filters"><button class="chip-toggle" data-hide-found aria-pressed="${!!state.hideFound}">${ICON.check}<span>Hide found</span></button>
+      <span class="qf-note">Tap a category to show or hide it on the map</span></div>`;
     for (const g of window.COLLECTIBLE_GROUPS) {
-      const total = g.sets.reduce((n, s) => n + s.count, 0), f = g.sets.reduce((n, s) => n + foundCount(s.id), 0);
-      h += `${secOpen(g.id)}<div class="section-head">${secTitle(g.id, g.name)}<span class="mini" data-group-count="${g.id}">${f}/${total}</span></div>
-        ${g.sets.map(setBlock).join("")}</div>`;
+      const total = groupTotal(g), f = groupFound(g);
+      h += `${secOpen(g.id)}<div class="section-head group-head" style="--c:${g.sets[0].color}">${secTitle(g.id, g.name)}
+          <span class="mini" data-group-count="${g.id}">${f}/${total}</span>
+          <span class="grp-btns"><button class="mini-btn" data-group-show="${g.id}">Show</button><button class="mini-btn" data-group-hide="${g.id}">Hide</button></span></div>
+        <div class="grp-bar"><i data-group-bar="${g.id}" style="width:${(f / total) * 100}%"></i></div>
+        <div class="cat-grid">${g.sets.map(catTile).join("")}</div>
+        <div class="set-lists">${g.sets.map(setBlock).join("")}</div></div>`;
     }
     h += `${secOpen("standouts")}${sectionHead("standouts", "Standout vehicles", `<button class="mini-btn" data-reveal-toggle aria-pressed="${state.reveal}">${state.reveal ? "Hide names" : "Reveal names"}</button>`, STANDOUTS.length)}
       <div data-standout-list>${standoutRows()}</div></div>`;
     h += `${secOpen("custom")}${sectionHead("custom", "My pins")}<div data-custom-list>${customListHtml()}</div></div>`;
+    h += `<div class="side-divider">Places</div>`;
+    for (const kind of ["regions", "counties", "neighbourhoods", "places"])
+      h += `${secOpen(kind)}${sectionHead(kind, kind === "regions" ? "Regions" : KIND[kind].label, "", P[kind].length)}${P[kind].map((p) => placeRow(p, kind)).join("")}</div>`;
     // The vehicle catalogue, so map search finds cars too ("cheetah 95"); only shown while searching.
     // Hidden standouts stay out of it (their names are the spoiler), revealed ones are already listed above.
     h += `<div class="section search-only" data-section="vehicles-search"><div class="section-head"><h2><span class="sec-plain">Vehicles</span></h2></div>
@@ -747,9 +783,11 @@
     const s = setById.get(setId), f = foundCount(setId);
     const c = $(`[data-count="${setId}"]`); if (c) { c.textContent = `${f}/${s.count}`; c.classList.toggle("done", f === s.count); }
     const b = $(`[data-bar="${setId}"]`); if (b) b.style.width = `${(f / s.count) * 100}%`;
+    const c2 = $(`[data-count2="${setId}"]`); if (c2) { c2.textContent = `${f}/${s.count}`; c2.classList.toggle("done", f === s.count); }
     const g = window.COLLECTIBLE_GROUPS.find((g) => g.id === s.groupId);
     const gc = $(`[data-group-count="${g.id}"]`);
-    if (gc) gc.textContent = `${g.sets.reduce((n, x) => n + foundCount(x.id), 0)}/${g.sets.reduce((n, x) => n + x.count, 0)}`;
+    if (gc) gc.textContent = `${groupFound(g)}/${groupTotal(g)}`;
+    const gb = $(`[data-group-bar="${g.id}"]`); if (gb) gb.style.width = `${(groupFound(g) / groupTotal(g)) * 100}%`;
     updateProgress();
   }
   function updateProgress() {
@@ -807,7 +845,7 @@
     for (const sec of $$(".section", listEl)) {
       let secAny = false;
       for (const el of $$("[data-search]", sec)) {
-        const hit = !q || matchAll(el.dataset.search, words) || itemHits.has(el.dataset.set);
+        const hit = !q || matchAll(el.dataset.search, words) || itemHits.has(el.dataset.set || el.dataset.tile);
         el.hidden = !hit; if (hit) secAny = true;
       }
       sec.hidden = (!!q && !secAny) || (!q && sec.classList.contains("search-only"));
@@ -841,6 +879,17 @@
     const t = e.target.closest("button, input");
     if (!t) return;
     if (t.dataset.eye) return setVisible(t.dataset.eye, state.hidden.includes(t.dataset.eye));
+    if (t.dataset.toggle) { const id = t.dataset.toggle, on = state.hidden.includes(id); setVisible(id, on); toast(`${setById.get(id).name} ${on ? "shown on" : "hidden from"} the map`, 1300); return; }
+    if (t.dataset.groupShow || t.dataset.groupHide) {
+      const g = window.COLLECTIBLE_GROUPS.find((x) => x.id === (t.dataset.groupShow || t.dataset.groupHide)), ids = g.sets.map((x) => x.id);
+      state.hidden = state.hidden.filter((k) => !ids.includes(k));
+      if (t.dataset.groupHide) state.hidden.push(...ids);
+      save(); applyVisibility(); return;
+    }
+    if (t.hasAttribute("data-hide-found")) {
+      state.hideFound = !state.hideFound; save(); applyVisibility();
+      t.setAttribute("aria-pressed", String(state.hideFound)); return;
+    }
     if (t.hasAttribute("data-reveal-toggle")) return setReveal(!state.reveal);
     if (t.dataset.collapse) {
       const id = t.dataset.collapse, fold = !isCollapsed(id);
@@ -859,6 +908,9 @@
       box.classList.toggle("open", open);
       t.setAttribute("aria-expanded", String(open));
       $(`[data-items="${id}"]`).innerHTML = open ? itemsHtml(setById.get(id)) : "";
+      $$(`[data-expand="${id}"]`).forEach((b) => b.setAttribute("aria-expanded", String(open)));
+      $(`[data-tile="${id}"]`)?.classList.toggle("listing", open);
+      if (open && t.classList.contains("cat-list")) box.scrollIntoView({ block: "nearest", behavior: "smooth" });
       return;
     }
     const key = t.dataset.check || t.dataset.go || t.dataset.pin;
