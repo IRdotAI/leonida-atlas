@@ -6,7 +6,7 @@ An interactive, **spoiler-free** map of the State of Leonida, on a detailed in-g
 - **In-game map.** GTADB's capture of the in-game map (self-hosted tiles under `assets/tiles`, CC BY 4.0), with place names drawn by the site.
 - **Progress saving.** Everything is saved in the browser automatically. Optional accounts (Firebase, switched on in `data/cloud-config.js`, rules in `firestore.rules`) keep a copy online so progress follows you to other devices.
 - **In-game photos.** Pins on an exact spot show a hand-checked in-game photo from GTADB (CC BY 4.0) when one was taken within about 45 m (`data/photos.js`, `assets/photos`, rebuilt with `tools/build-photos.py` from `tools/photo-allowlist.txt`).
-- **Credits page.** Pins and cards don't link out; every source is listed on the Credits page (`#/credits`).
+- **Sources page.** Pins and cards don't link out; every source is listed on the Sources page (`#/credits`), grouped by map, collectibles and weapons, vehicles, and software.
 - **Sidebar.** The six regions, five counties, 20 Vice City neighbourhoods and 42 towns and landmarks, named from Rockstar's promotional map and placed on the in-game map. Click any entry and the map flies to it and opens its card.
 - **Collectibles.** 25 sets with 716 items, **678 on the map — 508 at their exact in-game spot** (coordinates from gta6map.io). The rest are placed from the PowerPyx written guides and labelled *on map feature*, *in this area* or *approximate*. Tick items off as you find them. For items no source has located yet, **Pin** your own spot, and drag it to adjust.
 - **Unique weapons.** 91 one-off weapons at their exact spot (`data/weapons.js`), with a picture of each. Weapons only given out in story missions are left out.

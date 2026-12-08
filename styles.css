@@ -253,14 +253,16 @@ select {
 .pop-photo figcaption a { color: var(--muted); }
 /* Credits page */
 .credits-view { overflow-y: auto; }
-.credits-inner { max-width: 980px; margin: 0 auto; padding: 32px 20px 48px; }
+.credits-inner { max-width: 820px; margin: 0 auto; padding: 32px 20px 48px; }
 .credits-inner h1 { font: 800 30px/1.1 var(--display); margin: 0 0 8px; }
 .credits-inner .lead { color: var(--muted); margin: 0 0 22px; max-width: 640px; }
-.credit-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }
-.credit { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; }
-.credit h2 { font: 700 17px/1.2 var(--display); margin: 0 0 6px; }
-.credit p { color: var(--muted); font-size: 14px; line-height: 1.5; margin: 0 0 10px; }
-.credit a { color: var(--teal); font-weight: 600; font-size: 13px; }
+.src-group { margin: 0 0 18px; }
+.src-group h2 { font: 700 13px/1.2 var(--display); text-transform: uppercase; letter-spacing: .08em; color: var(--dim); margin: 0 0 6px; }
+.src-list { margin: 0; display: grid; grid-template-columns: 130px 1fr; gap: 6px 14px; padding: 10px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); font-size: 13px; line-height: 1.45; }
+.src-list dt { font-weight: 700; color: var(--text); }
+.src-list dd { margin: 0; color: var(--muted); }
+.src-list a { color: var(--teal); font-weight: 600; }
+@media (max-width: 560px) { .src-list { grid-template-columns: 1fr; gap: 2px; } .src-list dd { margin-bottom: 8px; } }
 .credits-inner .fine { margin-top: 24px; color: var(--dim); font-size: 12px; }
 #map.z-far .dot-neighbourhoods, #map.z-far .dot-places { display: none; }
 /* collectible pins shrink to small dots when zoomed out, so they don't bury the map */
@@ -277,7 +279,10 @@ select {
 .pop .where { color: var(--text); }
 .pop .where b { color: #fff; }
 .pop .src { font-size: 11px; color: var(--dim); margin-top: -4px; }
-.leaflet-control-attribution.leaflet-control { background: rgba(11,15,29,.75); color: var(--muted); font-size: 10px; padding: 2px 8px; border-radius: 6px 6px 0 0; margin: 0 0 0 12px !important; }
+/* the licence-required credit: small and quiet in the corner, full strength on hover */
+.leaflet-control-attribution.leaflet-control { background: rgba(11,15,29,.45); color: var(--dim); font-size: 9px; line-height: 1.4; padding: 1px 6px; border-radius: 5px 5px 0 0; margin: 0 0 0 8px !important; opacity: .7; transition: opacity .15s; }
+.leaflet-control-attribution.leaflet-control:hover { opacity: 1; }
+.leaflet-control-attribution a { color: inherit; text-decoration: underline; text-decoration-color: rgba(255,255,255,.25); }
 .leaflet-container { font-family: var(--font); background: #01aac9; }
 .map-wrap.pinning #map, .map-wrap.pinning .leaflet-interactive { cursor: crosshair !important; }
 .map-wrap.pinning .leaflet-marker-pane, .map-wrap.pinning .leaflet-popup-pane { pointer-events: none; }

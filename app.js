@@ -230,13 +230,28 @@
     const box = map.getContainer().getBoundingClientRect();
     if (!box.width) return;
     const taken = $$(".leaflet-control, .region-jump, aside").map((el) => el.getBoundingClientRect()).filter((r) => r.width);
+    // pin heads on screen: a name tries a few spots around its place and takes the one covering fewest
+    const heads = $$(".leaflet-marker-pane .leaflet-marker-icon").map((el) => el.getBoundingClientRect()).filter((r) => r.width)
+      .map((r) => [r.left + r.width / 2, r.top + r.height * 0.4]);
+    const covers = (r) => heads.reduce((n, [x, y]) => n + (x > r.left - 3 && x < r.right + 3 && y > r.top - 3 && y < r.bottom + 3), 0);
     for (const m of labelMarkers) {
       const el = m._icon; if (!el) continue;
-      const span = el.firstElementChild, r = span.getBoundingClientRect();
-      if (!r.width) { el.classList.remove("clash"); continue; } // this kind is hidden at this zoom
-      const fits = r.left >= box.left && r.right <= box.right && r.top >= box.top && r.bottom <= box.bottom && !taken.some((t) => overlaps(r, t));
-      el.classList.toggle("clash", !fits);
-      if (fits) { taken.push(r); shownLabels.push({ el, r }); }
+      const span = el.firstElementChild; span.style.translate = "";
+      const r0 = span.getBoundingClientRect();
+      if (!r0.width) { el.classList.remove("clash"); continue; } // this kind is hidden at this zoom
+      const dy = r0.height + 4, dx = r0.width * 0.4;
+      let best = null;
+      for (const [x, y] of [[0, 0], [0, -dy], [0, dy], [-dx, 0], [dx, 0], [-dx, -dy], [dx, -dy], [-dx, dy], [dx, dy], [0, -2 * dy], [0, 2 * dy]]) {
+        const r = { left: r0.left + x, right: r0.right + x, top: r0.top + y, bottom: r0.bottom + y };
+        if (r.left < box.left || r.right > box.right || r.top < box.top || r.bottom > box.bottom || taken.some((t) => overlaps(r, t))) continue;
+        const n = covers(r);
+        if (!best || n < best.n) best = { x, y, r, n };
+        if (n === 0) break;
+      }
+      el.classList.toggle("clash", !best);
+      if (!best) continue;
+      if (best.x || best.y) span.style.translate = `${best.x}px ${best.y}px`;
+      taken.push(best.r); shownLabels.push({ el, r: best.r });
     }
   }
   const shownLabels = []; // { el, r } of the names on screen, for the hover peek below
@@ -262,10 +277,12 @@
   for (const kind of PLACE_KINDS) for (const p of P[kind]) {
     const size = DOT[kind];
     const drop = DROP[kind] + 2;
+    // An invisible anchor: the place's popup opens from the sidebar, search or Jump to region, while a
+    // click on the name itself always goes to the pin underneath.
     const m = L.marker(ll(p.pos), {
-      icon: L.divIcon({ className: `dot dot-${kind}`, html: `<i style="--c:${KIND[kind].color}"></i>`, iconSize: [size, size], iconAnchor: [size / 2, -drop], popupAnchor: [0, drop - (kind === "regions" || kind === "counties" ? 24 : 14)] }),
-      title: p.name, riseOnHover: true, keyboard: true,
-    }).bindPopup(placePopup({ ...p, kind }), POPUP_OPTS).bindTooltip(esc(p.name), { direction: "bottom", offset: [0, drop + size + 4], className: "dot-tip" });
+      icon: L.divIcon({ className: `dot-anchor dot-${kind}`, html: "", iconSize: [0, 0], iconAnchor: [0, -drop], popupAnchor: [0, drop - (kind === "regions" || kind === "counties" ? 24 : 14)] }),
+      interactive: false, keyboard: false,
+    }).bindPopup(placePopup({ ...p, kind }), POPUP_OPTS);
     m.addTo(layerOf(kind)); markers.set(p.id, m);
   }
 
@@ -458,7 +475,7 @@
     el.classList.toggle("z-mid", z >= -1.1 + ZO && z < -0.25 + ZO);
     el.classList.toggle("z-near", z >= Z_NEAR);
     // our in-game labels: big names zoomed out, small ones zoomed in
-    el.classList.toggle("hide-counties", z >= 3 || z < 0.25);
+    el.classList.toggle("hide-counties", z >= 3);
     el.classList.toggle("hide-regions", z >= 4.5);
     el.classList.toggle("hide-places", z < 0.25);
     el.classList.toggle("hide-neighbourhoods", z < 1.5);
@@ -483,14 +500,13 @@
   map.getPane("markerPane").addEventListener("click", (e) => {
     const el = e.target.closest(".leaflet-marker-icon");
     if (!el || el.classList.contains("cluster") || fan?.some((f) => f.m._icon === el)) return;
-    // Every pin whose drawn shape overlaps the clicked one by a fifth or more (a pin partly or wholly
-    // hidden under it) joins the fan.
+    // Every pin whose drawn shape touches the clicked one (a pin partly or wholly hidden under it) joins the fan.
     const c = iconCentre(el), a = el.getBoundingClientRect(), stack = [];
     map.eachLayer((l) => {
       if (!(l instanceof L.Marker) || !l._icon || !l.getPopup() || l.options.pane !== "markerPane" || l.options.opacity < 1) return;
       const b = l._icon.getBoundingClientRect();
       const w = Math.min(a.right, b.right) - Math.max(a.left, b.left), h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
-      if (w > 0 && h > 0 && w * h >= 0.2 * Math.min(a.width * a.height, b.width * b.height)) stack.push(l);
+      if (w >= 3 && h >= 3) stack.push(l);
     });
     if (stack.length < 2) return; // a lone pin: let its popup open as usual
     e.stopPropagation(); e.preventDefault();
@@ -1158,7 +1174,7 @@
       $("#view-credits").hidden = v !== "credits";
       $$(".tab").forEach((t) => { const on = t.dataset.view === v; t.classList.toggle("active", on); on ? t.setAttribute("aria-current", "page") : t.removeAttribute("aria-current"); });
       if (v === "map") setTimeout(() => map.invalidateSize(), 0);
-      document.title = v === "map" ? "Leonida Atlas — Spoiler-free GTA VI Map & Vehicles" : v === "credits" ? "Credits · Leonida Atlas" : "Vehicles · Leonida Atlas";
+      document.title = v === "map" ? "Leonida Atlas — Spoiler-free GTA VI Map & Vehicles" : v === "credits" ? "Sources · Leonida Atlas" : "Vehicles · Leonida Atlas";
     }
     if (v === "map" && arg) { const id = decodeURIComponent(arg); setTimeout(() => focusMarker(id), 150); }
     if (v === "vehicles") {
