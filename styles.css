@@ -609,3 +609,7 @@ kbd { font: 600 11px ui-monospace, monospace; padding: 2px 6px; border-radius: 5
 .brand-logo.brand-mark { width: auto; max-width: 96px; height: 22px; padding: 0 7px; display: grid; place-items: center; box-sizing: border-box;
   color: #141a2c; font: 800 9.5px/1 var(--display, var(--font)); letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pop-car .brand-logo.brand-mark, .vd-art .brand-logo.brand-mark { width: auto; height: 20px; font-size: 9px; }
+/* a name that would overlap a more important one, a control or the map's edge waits until it fits */
+.plabel.clash { visibility: hidden; }
+/* while a stack of pins is fanned out, everything else steps back */
+#map.fanned .leaflet-marker-icon:not(.fan-pin) { opacity: .3 !important; }

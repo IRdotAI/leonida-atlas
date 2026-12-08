@@ -217,11 +217,30 @@
   // never hide a name and every pin under a name stays clickable.
   map.createPane("labels").style.zIndex = 620;
   const labelLayer = L.layerGroup().addTo(map);
+  const labelMarkers = []; // in priority order: regions, counties, neighbourhoods, towns
   for (const kind of PLACE_KINDS) for (const p of P[kind]) {
-    L.marker(ll(p.pos), { pane: "labels", interactive: false, keyboard: false,
+    labelMarkers.push(L.marker(ll(p.pos), { pane: "labels", interactive: false, keyboard: false,
       icon: L.divIcon({ className: `plabel plabel-${kind}`, html: `<span>${esc(p.name.replace(/\s*\(.*\)$/, ""))}</span>`, iconSize: [0, 0] }),
-    }).addTo(labelLayer);
+    }).addTo(labelLayer));
   }
+  // Names never overlap: a name that would collide with a more important one, run under a map control
+  // or get cut off at the map's edge is left out until you zoom or pan to where it fits.
+  const overlaps = (a, b, pad = 2) => a.left < b.right + pad && b.left < a.right + pad && a.top < b.bottom + pad && b.top < a.bottom + pad;
+  function declutterLabels() {
+    const box = map.getContainer().getBoundingClientRect();
+    if (!box.width) return;
+    const taken = $$(".leaflet-control, .region-jump, aside").map((el) => el.getBoundingClientRect()).filter((r) => r.width);
+    for (const m of labelMarkers) {
+      const el = m._icon; if (!el) continue;
+      const span = el.firstElementChild, r = span.getBoundingClientRect();
+      if (!r.width) { el.classList.remove("clash"); continue; } // this kind is hidden at this zoom
+      const fits = r.left >= box.left && r.right <= box.right && r.top >= box.top && r.bottom <= box.bottom && !taken.some((t) => overlaps(r, t));
+      el.classList.toggle("clash", !fits);
+      if (fits) taken.push(r);
+    }
+  }
+  const declutterSoon = () => setTimeout(declutterLabels, 0);
+  map.on("moveend resize", declutterSoon);
 
   // Place dots are small hollow rings, so the printed name underneath stays readable; their popups open
   // ~2 label-heights above the dot instead of sitting on top of the name.
@@ -399,7 +418,7 @@
   // visibility
   const ALL_LAYER_KEYS = () => [...PLACE_KINDS, "custom", "standouts", ...SETS.map((s) => s.id)];
   function applyVisibility() {
-    layoutClusters();
+    layoutClusters(); declutterSoon();
     for (const key of ALL_LAYER_KEYS()) {
       const on = !state.hidden.includes(key);
       const lg = layerOf(key);
@@ -432,9 +451,47 @@
     el.classList.toggle("hide-regions", z >= 4.5);
     el.classList.toggle("hide-places", z < 0.25);
     el.classList.toggle("hide-neighbourhoods", z < 1.5);
+    declutterSoon();
   };
   map.on("zoomend", syncZoomClass);
   syncZoomClass();
+
+  // Pins stacked on (almost) the same spot: clicking the stack fans its pins out in a ring, with a thin
+  // line back to the spot, so every one of them can be clicked. Zooming or clicking the map folds them back.
+  const fanLines = L.layerGroup().addTo(map);
+  let fan = null; // [{ m, home, moved }]
+  function unfan() {
+    if (!fan) return;
+    for (const f of fan) {
+      f.m.setZIndexOffset(f.z); f.m._icon?.classList.remove("fan-pin");
+      if (f.m.getLatLng().equals(f.moved)) f.m.setLatLng(f.home);
+    }
+    fan = null; fanLines.clearLayers(); $("#map").classList.remove("fanned");
+  }
+  const iconCentre = (el) => { const r = el.getBoundingClientRect(), b = map.getContainer().getBoundingClientRect(); return L.point(r.left + r.width / 2 - b.left, r.top + r.height / 2 - b.top); };
+  map.getPane("markerPane").addEventListener("click", (e) => {
+    const el = e.target.closest(".leaflet-marker-icon");
+    if (!el || el.classList.contains("cluster") || fan?.some((f) => f.m._icon === el)) return;
+    const c = iconCentre(el), stack = [];
+    map.eachLayer((l) => {
+      if (!(l instanceof L.Marker) || !l._icon || !l.getPopup() || l.options.pane !== "markerPane" || l.options.opacity < 1) return;
+      if (iconCentre(l._icon).distanceTo(c) < 11) stack.push(l);
+    });
+    if (stack.length < 2) return; // a lone pin: let its popup open as usual
+    e.stopPropagation(); e.preventDefault();
+    unfan(); map.closePopup();
+    const r = Math.max(30, stack.length * 7);
+    fan = stack.map((m, i) => {
+      const a = -Math.PI / 2 + (i * 2 * Math.PI) / stack.length, d = L.point(Math.cos(a) * r, Math.sin(a) * r);
+      const home = m.getLatLng(), moved = map.containerPointToLatLng(map.latLngToContainerPoint(home).add(d));
+      const z = m.options.zIndexOffset || 0;
+      m.setLatLng(moved); m.setZIndexOffset(20000); m._icon.classList.add("fan-pin");
+      L.polyline([map.containerPointToLatLng(c), map.containerPointToLatLng(c.add(d))], { interactive: false, weight: 1.5, color: "#fff", opacity: 0.8, dashArray: "3 3" }).addTo(fanLines);
+      return { m, home, moved, z };
+    });
+    $("#map").classList.add("fanned");
+  }, true);
+  map.on("zoomstart click", unfan);
 
   // Switch to the map view (if needed) and run fn once the map is visible and has a real size.
   function whenMapShown(fn) {
