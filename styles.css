@@ -239,10 +239,10 @@ select {
 .leaflet-labels-pane { pointer-events: none; }
 .plabel span { position: absolute; left: 0; top: 0; transform: translate(-50%, -50%); white-space: nowrap; pointer-events: none;
   color: #fff; font: 600 12px/1.1 var(--font); letter-spacing: .01em;
-  padding: 1px 5px 2px; border-radius: 5px; background: rgba(10, 24, 36, .62);
+  padding: 1px 5px 2px; border-radius: 5px; background: rgb(12, 27, 40); box-shadow: 0 1px 3px rgba(0,0,0,.45);
   text-shadow: 0 0 2px rgba(10,30,45,.95), 0 0 6px rgba(10,30,45,.7), 0 1px 2px rgba(10,30,45,.9); }
-.plabel-regions span { background: rgba(10, 24, 36, .5); padding: 2px 7px 3px; font: 800 17px/1 var(--display); letter-spacing: .03em; }
-.plabel-counties span { background: none; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .28em; color: rgba(255,255,255,.88); }
+.plabel-regions span { background: rgb(12, 27, 40); padding: 2px 7px 3px; font: 800 17px/1 var(--display); letter-spacing: .03em; }
+.plabel-counties span { padding: 2px 3px 3px 7px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .28em; color: rgba(255,255,255,.88); }
 .plabel-neighbourhoods span { font-size: 11px; font-weight: 600; color: #f3f6ff; }
 #map.hide-regions .plabel-regions, #map.hide-counties .plabel-counties,
 #map.hide-places .plabel-places, #map.hide-neighbourhoods .plabel-neighbourhoods { display: none; }
@@ -613,3 +613,6 @@ kbd { font: 600 11px ui-monospace, monospace; padding: 2px 6px; border-radius: 5
 .plabel.clash { visibility: hidden; }
 /* while a stack of pins is fanned out, everything else steps back */
 #map.fanned .leaflet-marker-icon:not(.fan-pin) { opacity: .3 !important; }
+#map.fanned .leaflet-labels-pane { opacity: .2; }
+.plabel span { transition: opacity .15s; }
+.plabel.peek span { opacity: .12; }

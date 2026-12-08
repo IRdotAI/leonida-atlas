@@ -236,11 +236,22 @@
       if (!r.width) { el.classList.remove("clash"); continue; } // this kind is hidden at this zoom
       const fits = r.left >= box.left && r.right <= box.right && r.top >= box.top && r.bottom <= box.bottom && !taken.some((t) => overlaps(r, t));
       el.classList.toggle("clash", !fits);
-      if (fits) taken.push(r);
+      if (fits) { taken.push(r); shownLabels.push({ el, r }); }
     }
   }
-  const declutterSoon = () => setTimeout(declutterLabels, 0);
+  const shownLabels = []; // { el, r } of the names on screen, for the hover peek below
+  const declutterSoon = () => setTimeout(() => { shownLabels.length = 0; declutterLabels(); }, 0);
   map.on("moveend resize", declutterSoon);
+  // Names are solid so pins never show through them; pointing at a name fades it, so any pin under it
+  // shows (and stays clickable: names never catch the mouse).
+  let peek = null;
+  const setPeek = (el) => { if (peek === el) return; peek?.classList.remove("peek"); peek = el; el?.classList.add("peek"); };
+  map.getContainer().addEventListener("mousemove", (e) => {
+    const hit = shownLabels.find(({ r }) => e.clientX >= r.left - 4 && e.clientX <= r.right + 4 && e.clientY >= r.top - 4 && e.clientY <= r.bottom + 4);
+    setPeek(hit?.el || null);
+  });
+  map.getContainer().addEventListener("mouseleave", () => setPeek(null));
+  map.on("movestart zoomstart", () => setPeek(null));
 
   // Place dots are small hollow rings, so the printed name underneath stays readable; their popups open
   // ~2 label-heights above the dot instead of sitting on top of the name.
@@ -472,10 +483,14 @@
   map.getPane("markerPane").addEventListener("click", (e) => {
     const el = e.target.closest(".leaflet-marker-icon");
     if (!el || el.classList.contains("cluster") || fan?.some((f) => f.m._icon === el)) return;
-    const c = iconCentre(el), stack = [];
+    // Every pin whose drawn shape overlaps the clicked one by a fifth or more (a pin partly or wholly
+    // hidden under it) joins the fan.
+    const c = iconCentre(el), a = el.getBoundingClientRect(), stack = [];
     map.eachLayer((l) => {
       if (!(l instanceof L.Marker) || !l._icon || !l.getPopup() || l.options.pane !== "markerPane" || l.options.opacity < 1) return;
-      if (iconCentre(l._icon).distanceTo(c) < 11) stack.push(l);
+      const b = l._icon.getBoundingClientRect();
+      const w = Math.min(a.right, b.right) - Math.max(a.left, b.left), h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+      if (w > 0 && h > 0 && w * h >= 0.2 * Math.min(a.width * a.height, b.width * b.height)) stack.push(l);
     });
     if (stack.length < 2) return; // a lone pin: let its popup open as usual
     e.stopPropagation(); e.preventDefault();
