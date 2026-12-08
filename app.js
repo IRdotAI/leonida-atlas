@@ -225,7 +225,7 @@
   }
   // Names never overlap: a name that would collide with a more important one, run under a map control
   // or get cut off at the map's edge is left out until you zoom or pan to where it fits.
-  const overlaps = (a, b, pad = 2) => a.left < b.right + pad && b.left < a.right + pad && a.top < b.bottom + pad && b.top < a.bottom + pad;
+  const overlaps = (a, b, pad = 5) => a.left < b.right + pad && b.left < a.right + pad && a.top < b.bottom + pad && b.top < a.bottom + pad;
   function declutterLabels() {
     const box = map.getContainer().getBoundingClientRect();
     if (!box.width) return;
@@ -257,6 +257,11 @@
   const shownLabels = []; // { el, r } of the names on screen, for the hover peek below
   const declutterSoon = () => setTimeout(() => { shownLabels.length = 0; declutterLabels(); }, 0);
   map.on("moveend resize", declutterSoon);
+  // The web fonts arrive after the first layout: names measured with the fallback font grow once the
+  // real one loads, so measure again when it does (and once more after load, as a safety net).
+  document.fonts?.addEventListener?.("loadingdone", declutterSoon);
+  document.fonts?.ready.then(declutterSoon);
+  addEventListener("load", () => { declutterSoon(); setTimeout(declutterSoon, 1500); });
   // Names are solid so pins never show through them; pointing at a name fades it, so any pin under it
   // shows (and stays clickable: names never catch the mouse).
   let peek = null;
