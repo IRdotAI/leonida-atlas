@@ -577,22 +577,35 @@ kbd { font: 600 11px ui-monospace, monospace; padding: 2px 6px; border-radius: 5
 .money dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
 
 /* Mini pins (area grids and exact spots): small teardrops, numbers only when zoomed in. */
-.pin.badge { width: 18px; height: 22px; }
+.pin.badge { width: 22px; height: 27px; }
 .pin.badge i {
-  position: absolute; left: 1px; top: 0; width: 16px; height: 16px; box-sizing: border-box; border-radius: 50% 50% 50% 0;
+  position: absolute; left: 1px; top: 0; width: 20px; height: 20px; box-sizing: border-box; border-radius: 50% 50% 50% 0;
   transform: rotate(-45deg); background: var(--c); border: 2px solid #fff; box-shadow: 0 2px 5px rgba(0, 0, 0, .5); transition: transform .15s;
 }
+/* the symbol sits upright in the pin's round head */
+.pin.badge u { position: absolute; left: 1px; top: 0; width: 20px; height: 20px; display: grid; place-items: center; color: #fff; text-decoration: none; pointer-events: none; transition: transform .15s; }
+.pin.badge u svg { width: 12px; height: 12px; filter: drop-shadow(0 1px 1px rgba(0,0,0,.4)); }
 .pin.badge b {
-  position: absolute; left: 1px; top: 0; width: 16px; height: 16px; display: grid; place-items: center;
-  color: #fff; font: 800 8.5px/1 var(--font); letter-spacing: -.3px; text-shadow: 0 1px 1px rgba(0,0,0,.45);
+  position: absolute; left: 1px; top: 0; width: 20px; height: 20px; display: grid; place-items: center;
+  color: #fff; font: 800 9px/1 var(--font); letter-spacing: -.3px; text-shadow: 0 1px 1px rgba(0,0,0,.45);
+}
+/* with a symbol, the item number becomes a small tag on the pin's shoulder */
+.pin.badge u + b {
+  left: auto; right: -8px; top: -6px; width: auto; min-width: 9px; height: 13px; padding: 0 3px; border-radius: 7px;
+  background: rgba(12, 14, 24, .94); border: 1.5px solid var(--c); font-size: 8px; text-shadow: none; z-index: 1;
 }
 .pin.badge.found i { filter: grayscale(.7) brightness(.7); border-color: var(--teal); }
+.pin.badge.found u::after { content: "✓"; position: absolute; left: -5px; bottom: -3px; width: 11px; height: 11px; border-radius: 50%; background: var(--teal); color: #032; font: 800 8px/11px var(--font); text-align: center; }
 .pin.badge:hover i, .pin.badge:focus-visible i { transform: translate(0, -1px) rotate(-45deg) scale(1.2); }
+.pin.badge:hover u, .pin.badge:focus-visible u { transform: translate(0, -1px) scale(1.2); }
 .pin.badge.pulse i { animation: pulse 1.2s ease-out 2; }
 #map:not(.z-near) .pin.badge:not(.spot) { display: none; }
 #map:not(.z-near) .pin.badge b { display: none; }
-#map.z-mid .pin.badge.spot i { transform: translate(0, 2.5px) rotate(-45deg) scale(.78); }
-#map.z-far .pin.badge.spot i { transform: translate(0, 4px) rotate(-45deg) scale(.62); }
+/* zoomed out the spot pins shrink towards their tip; the symbol goes at the smallest size */
+#map.z-mid .pin.badge.spot i { transform: translate(0, 3px) rotate(-45deg) scale(.8); }
+#map.z-mid .pin.badge.spot u { transform: translate(0, 3px) scale(.8); }
+#map.z-far .pin.badge.spot i { transform: translate(0, 5.4px) rotate(-45deg) scale(.62); }
+#map.z-far .pin.badge.spot u { display: none; }
 #map.z-near .cluster { display: none; }
 /* Zoomed out, each area grid becomes one dark pin with how many are left to find */
 .cluster { width: 0; height: 0; }
@@ -618,6 +631,7 @@ kbd { font: 600 11px ui-monospace, monospace; padding: 2px 6px; border-radius: 5
 .plabel.clash { visibility: hidden; }
 /* while a stack of pins is fanned out, everything else steps back */
 #map.fanned .leaflet-marker-icon:not(.fan-pin) { opacity: .3 !important; }
-#map.fanned .leaflet-labels-pane { opacity: .2; }
 .plabel span { transition: opacity .15s; }
 .plabel.peek span { opacity: .12; }
+.tag .tag-ico { display: inline-grid; vertical-align: -2px; margin-right: 4px; }
+.tag .tag-ico svg { width: 12px; height: 12px; }

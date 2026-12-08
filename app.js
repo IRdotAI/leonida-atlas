@@ -186,6 +186,42 @@
       keyboard: true, title: p.name, riseOnHover: true,
     });
   }
+  // Map symbols, drawn for this site (24×24, white on the pin's colour). One per kind of thing a pin marks.
+  const svgG = (inner) => `<svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="0" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
+  const GLYPH = {
+    flamingo: svgG('<ellipse cx="8.5" cy="11.5" rx="6" ry="3.6" transform="rotate(-14 8.5 11.5)"/><path d="M13.6 9.6c2.6-1.1 3.1-3.6 1.8-5.5" fill="none" stroke-width="2.3"/><circle cx="16.4" cy="4" r="2.1"/><path d="M18.2 3.3l3.3 1.9-3 1.1z"/><path d="M9 14.6V22M9 18.4l3.2-2.2" fill="none" stroke-width="1.7"/>'),
+    manatee: svgG('<path d="M2.5 13c0-3.4 3.3-5.6 7.8-5.6 4.4 0 6.8 1.8 8.7 3.8l2.6-2.3v7.6l-2.6-2.1c-2 2.2-5 3.8-8.9 3.8-4.4 0-7.6-1.9-7.6-5.2z"/><path d="M8 16.5l-1.5 3.2" fill="none" stroke-width="2"/>'),
+    ball: svgG('<circle cx="12" cy="12" r="8.6" fill="none" stroke-width="2.2"/><path d="M12 7.4l4.1 3-1.6 4.8h-5L7.9 10.4z"/>'),
+    card: svgG('<rect x="5" y="2.8" width="14" height="18.4" rx="2.2" fill="none" stroke-width="2.2"/><path d="M12 7.6l1.4 2.9 3.1.4-2.3 2.2.6 3.1-2.8-1.5-2.8 1.5.6-3.1-2.3-2.2 3.1-.4z"/>'),
+    trophy: svgG('<path d="M7 3h10v4.5a5 5 0 0 1-10 0z"/><path d="M7 5H4.2v1.2A3.3 3.3 0 0 0 7.5 9.5M17 5h2.8v1.2a3.3 3.3 0 0 1-3.3 3.3M12 12.5v4" fill="none" stroke-width="1.9"/><path d="M7.5 21.5h9l-1.2-4.2H8.7z"/>'),
+    sparkle: svgG('<path d="M12 2l2.5 6.6L21 11l-6.5 2.4L12 20l-2.5-6.6L3 11l6.5-2.4z"/><circle cx="19.5" cy="19" r="1.6"/>'),
+    heart: svgG('<path d="M12 20.8s-8.2-5.2-8.2-11.1A4.6 4.6 0 0 1 12 6.8a4.6 4.6 0 0 1 8.2 2.9c0 5.9-8.2 11.1-8.2 11.1z"/>'),
+    comic: svgG('<path d="M4 3.5h16a1.3 1.3 0 0 1 1.3 1.3v10.4A1.3 1.3 0 0 1 20 16.5h-8.6L6 20.8v-4.3H4a1.3 1.3 0 0 1-1.3-1.3V4.8A1.3 1.3 0 0 1 4 3.5z"/>'),
+    rat: svgG('<circle cx="6.6" cy="7" r="3.6"/><circle cx="17.4" cy="7" r="3.6"/><path d="M12 6.4c4.2 0 6.6 3.1 6.6 6.4 0 3.3-3.5 6.3-6.6 8.8-3.1-2.5-6.6-5.5-6.6-8.8 0-3.3 2.4-6.4 6.6-6.4z"/><circle cx="9.6" cy="12" r="1.15" fill="rgba(0,0,0,.5)"/><circle cx="14.4" cy="12" r="1.15" fill="rgba(0,0,0,.5)"/><circle cx="12" cy="18.6" r="1.2" fill="rgba(0,0,0,.5)"/>'),
+    shield: svgG('<path d="M12 2.2l8 3v6.2c0 5-3.4 8.8-8 10.4-4.6-1.6-8-5.4-8-10.4V5.2z"/>'),
+    camera: svgG('<path fill-rule="evenodd" d="M4 7h3l1.9-2.5h6.2L17 7h3a1.3 1.3 0 0 1 1.3 1.3v10A1.3 1.3 0 0 1 20 19.6H4a1.3 1.3 0 0 1-1.3-1.3v-10A1.3 1.3 0 0 1 4 7zm8 2.6a3.6 3.6 0 1 0 0 7.2 3.6 3.6 0 0 0 0-7.2z"/>'),
+    eye: svgG('<path fill-rule="evenodd" d="M12 5C6.6 5 2.8 9.2 2 12c.8 2.8 4.6 7 10 7s9.2-4.2 10-7c-.8-2.8-4.6-7-10-7zm0 3.4a3.6 3.6 0 1 1 0 7.2 3.6 3.6 0 0 1 0-7.2z"/>'),
+    statue: svgG('<circle cx="12" cy="5.8" r="3.3"/><path d="M6.4 16.2c0-3.4 2.5-5.7 5.6-5.7s5.6 2.3 5.6 5.7z"/><rect x="4.8" y="17.6" width="14.4" height="4" rx="1"/>'),
+    billboard: svgG('<rect x="2.8" y="3.5" width="18.4" height="10.6" rx="1.3"/><path d="M8 14v7.5M16 14v7.5" fill="none" stroke-width="2.2"/>'),
+    spray: svgG('<rect x="6.8" y="9" width="10" height="13" rx="2"/><rect x="9.3" y="5.4" width="5" height="3.6" rx=".8"/><path d="M15.4 3.8h1.8M19 2.6v.01M20 5.6v.01M18.4 7.2v.01" fill="none" stroke-width="1.9"/>'),
+    frame: svgG('<path fill-rule="evenodd" d="M4.3 3.5h15.4a1.8 1.8 0 0 1 1.8 1.8v13.4a1.8 1.8 0 0 1-1.8 1.8H4.3a1.8 1.8 0 0 1-1.8-1.8V5.3a1.8 1.8 0 0 1 1.8-1.8zM5 17.5h14l-4-5.4-2.9 3.6-2.2-2.5z"/>'),
+    chest: svgG('<path d="M3 10.5C3 7.5 5 5.5 8 5.5h8c3 0 5 2 5 5V12H3z"/><path fill-rule="evenodd" d="M3 13.3h18v6.5a1.3 1.3 0 0 1-1.3 1.3H4.3A1.3 1.3 0 0 1 3 19.8zm7.4 0v3.6h3.2v-3.6z"/>'),
+    anchor: svgG('<circle cx="12" cy="4.8" r="2.2" fill="none" stroke-width="2.1"/><path d="M12 7v14M8 10.8h8M4.6 13.6a7.4 7 0 0 0 14.8 0" fill="none" stroke-width="2.1"/>'),
+    pistol: svgG('<path d="M2.5 5.5h18v4.6h-6.8l-1.1 2.3h-2.2l-1.4 7.8a1 1 0 0 1-1 .8H4.7a1 1 0 0 1-1-1.2L5.6 10H2.5z"/><path d="M11.4 12.4c0 1.6-1 2.6-2.4 2.6" fill="none" stroke-width="1.6"/>'),
+    car: svgG('<path fill-rule="evenodd" d="M5.2 10.6l1.5-4a2 2 0 0 1 1.9-1.3h6.8a2 2 0 0 1 1.9 1.3l1.5 4A2.2 2.2 0 0 1 21 12.8v4.3h-2.1a2.4 2.4 0 0 0-4.8 0H9.9a2.4 2.4 0 0 0-4.8 0H3v-4.3a2.2 2.2 0 0 1 2.2-2.2zm2.3 0h9l-1-2.9a.7.7 0 0 0-.6-.4H9.1a.7.7 0 0 0-.6.4z"/><circle cx="7.5" cy="17.4" r="1.9"/><circle cx="16.5" cy="17.4" r="1.9"/>'),
+    compass: svgG('<circle cx="12" cy="12" r="8.6" fill="none" stroke-width="2.2"/><path d="M15.6 8.4l-2 5.2-5.2 2 2-5.2z"/>'),
+  };
+  // which symbol each collectible set uses (sports-team cards share the card symbol)
+  const SET_GLYPH = {
+    "vc-flamingos": "flamingo", "vc-manatees": "manatee", "vc-cdf": "ball", "backyard-wrestling": "trophy",
+    "delights-dancers": "sparkle", "nine1nine": "sparkle", "jack-of-hearts": "heart", "ed-comics": "comic",
+    "legends-ratface": "rat", "right-wing": "shield",
+    "waink-landmarks": "camera", "waink-curiosities": "eye", "waink-sculptures": "statue", "peewees-billboards": "billboard",
+    "no-flusher-tags": "spray", "kentons-treasures": "chest", "underwater": "anchor", "ahol-street-art": "frame", "unique-weapons": "pistol",
+  };
+  const GROUP_GLYPH = { cards: "card", waink: "camera", exploration: "compass", weapons: "pistol" };
+  const setGlyph = (setId) => GLYPH[SET_GLYPH[setId] || "card"];
+
   // Pins are 26×32 with the tip at the bottom; popups open well above the head so the pin (and the spot it marks) stay visible.
   function pinIcon(color, glyph, extra = "") {
     return L.divIcon({
@@ -195,13 +231,14 @@
   }
   // Small teardrop pins. Area-level ones hang in a grid *below* their place name (anchor at the top edge), so
   // they never reach up over the letters; the number inside only shows once zoomed in.
-  const miniPin = (color, n) => `<i style="--c:${color}"></i><b>${n}</b>`;
-  function badgeIcon(color, n, extra = "", [dx, dy] = [0, 0]) {
-    return L.divIcon({ className: `pin badge ${extra}`, html: miniPin(color, n), iconSize: [18, 22], iconAnchor: [9 - dx, -dy], popupAnchor: [dx, dy - 2] });
+  // Each pin carries a white symbol for what it marks; the item number rides on a small tag once zoomed in.
+  const miniPin = (color, n, glyph) => `<i style="--c:${color}"></i>${glyph ? `<u>${glyph}</u>` : ""}${glyph && n === "★" ? "" : `<b style="--c:${color}">${n}</b>`}`;
+  function badgeIcon(color, n, extra = "", [dx, dy] = [0, 0], glyph = "") {
+    return L.divIcon({ className: `pin badge ${glyph ? "has-glyph" : ""} ${extra}`, html: miniPin(color, n, glyph), iconSize: [22, 27], iconAnchor: [11 - dx, -dy], popupAnchor: [dx, dy - 2] });
   }
   // Exact / on-feature spots: the pin's tip sits on the spot itself.
-  function spotIcon(color, n, extra = "") {
-    return L.divIcon({ className: `pin badge spot ${extra}`, html: miniPin(color, n), iconSize: [18, 22], iconAnchor: [9, 21], popupAnchor: [0, -22] });
+  function spotIcon(color, n, extra = "", _off, glyph = "") {
+    return L.divIcon({ className: `pin badge spot ${glyph ? "has-glyph" : ""} ${extra}`, html: miniPin(color, n, glyph), iconSize: [22, 27], iconAnchor: [11, 26], popupAnchor: [0, -27] });
   }
   const POPUP_OPTS = { autoPanPaddingTopLeft: [20, 90], autoPanPaddingBottomRight: [20, 40], maxWidth: 300 };
 
@@ -230,10 +267,14 @@
     const box = map.getContainer().getBoundingClientRect();
     if (!box.width) return;
     const taken = $$(".leaflet-control, .region-jump, aside").map((el) => el.getBoundingClientRect()).filter((r) => r.width);
-    // pin heads on screen: a name tries a few spots around its place and takes the one covering fewest
-    const heads = $$(".leaflet-marker-pane .leaflet-marker-icon").map((el) => el.getBoundingClientRect()).filter((r) => r.width)
-      .map((r) => [r.left + r.width / 2, r.top + r.height * 0.4]);
-    const covers = (r) => heads.reduce((n, [x, y]) => n + (x > r.left - 3 && x < r.right + 3 && y > r.top - 3 && y < r.bottom + 3), 0);
+    // every pin's whole drawn shape counts (not just its head), plus a 3px margin, so no pin even touches a name
+    const pins = $$(".leaflet-marker-pane .leaflet-marker-icon").map((el) => el.getBoundingClientRect()).filter((r) => r.width);
+    const covers = (r) => pins.reduce((n, p) => n + overlaps(r, p, 3), 0);
+    // the biggest share of any one pin the name would hide (0 = none, 1 = a whole pin)
+    const worstHide = (r) => pins.reduce((w, p) => {
+      const ox = Math.min(r.right, p.right) - Math.max(r.left, p.left), oy = Math.min(r.bottom, p.bottom) - Math.max(r.top, p.top);
+      return ox > 0 && oy > 0 ? Math.max(w, (ox * oy) / (p.width * p.height)) : w;
+    }, 0);
     for (const m of labelMarkers) {
       const el = m._icon; if (!el) continue;
       const span = el.firstElementChild; span.style.translate = "";
@@ -241,13 +282,18 @@
       if (!r0.width) { el.classList.remove("clash"); continue; } // this kind is hidden at this zoom
       const dy = r0.height + 4, dx = r0.width * 0.4;
       let best = null;
-      for (const [x, y] of [[0, 0], [0, -dy], [0, dy], [-dx, 0], [dx, 0], [-dx, -dy], [dx, -dy], [-dx, dy], [dx, dy], [0, -2 * dy], [0, 2 * dy]]) {
+      for (const [x, y] of [[0, 0], [0, -dy], [0, dy], [-dx, 0], [dx, 0], [-dx, -dy], [dx, -dy], [-dx, dy], [dx, dy], [0, -2 * dy], [0, 2 * dy], [-2 * dx, 0], [2 * dx, 0], [-dx, -2 * dy], [dx, -2 * dy], [-dx, 2 * dy], [dx, 2 * dy]]) {
         const r = { left: r0.left + x, right: r0.right + x, top: r0.top + y, bottom: r0.bottom + y };
         if (r.left < box.left || r.right > box.right || r.top < box.top || r.bottom > box.bottom || taken.some((t) => overlaps(r, t))) continue;
-        const n = covers(r);
+        const n = covers(r) + (worstHide(r) > 1 / 3 ? 100 : 0); // a spot that hides most of a pin ranks last
         if (!best || n < best.n) best = { x, y, r, n };
         if (n === 0) break;
       }
+      // Region and county names always show (in their least-crowded spot). A neighbourhood or town name
+      // only shows where it at most grazes a pin (every pin stays two-thirds visible); otherwise it waits
+      // until you zoom in and the pins spread out.
+      const always = el.classList.contains("plabel-regions") || el.classList.contains("plabel-counties");
+      if (best?.n && !always && worstHide(best.r) > 1 / 3) best = null;
       el.classList.toggle("clash", !best);
       if (!best) continue;
       if (best.x || best.y) span.style.translate = `${best.x}px ${best.y}px`;
@@ -255,8 +301,13 @@
     }
   }
   const shownLabels = []; // { el, r } of the names on screen, for the hover peek below
-  const declutterSoon = () => setTimeout(() => { shownLabels.length = 0; declutterLabels(); }, 0);
-  map.on("moveend resize", declutterSoon);
+  // Never measure mid-pan or mid-zoom (names would be placed for a half-animated map); a run asked for
+  // while the map moves waits for the move to end.
+  let mapMoving = false;
+  const declutterSoon = () => setTimeout(() => { if (mapMoving) return; shownLabels.length = 0; declutterLabels(); }, 0);
+  map.on("movestart zoomstart", () => { mapMoving = true; });
+  map.on("moveend", () => { mapMoving = false; declutterSoon(); });
+  map.on("resize", declutterSoon);
   // The web fonts arrive after the first layout: names measured with the fallback font grow once the
   // real one loads, so measure again when it does (and once more after load, as a safety net).
   document.fonts?.addEventListener?.("loadingdone", declutterSoon);
@@ -322,7 +373,7 @@
     const s = setById.get(setId), found = isFound(setId, n), user = isUserPin(setId, n), d = dataSpot(setId, n);
     const accTag = user ? '<span class="tag approx">your pin</span>' : accTagHtml(d?.acc);
     return `<div class="pop">
-      <div class="meta"><span class="tag" style="background:color-mix(in srgb, ${s.color} 20%, transparent);color:${s.color}">${esc(s.name)}</span>${accTag}</div>
+      <div class="meta"><span class="tag" style="background:color-mix(in srgb, ${s.color} 20%, transparent);color:${s.color}"><span class="tag-ico">${setGlyph(setId)}</span>${esc(s.name)}</span>${accTag}</div>
       <h3>#${n}${d?.name ? " · " + esc(d.name) : ""}</h3>
       ${d?.img ? `<figure class="pop-car pop-weapon" style="--art:${s.color}"><img src="${esc(d.img)}" alt="${esc(d.name)}" decoding="async" /></figure>` : ""}
       ${d ? `<p class="where"><b>${esc(d.area)}</b>${d.hint ? " — " + esc(d.hint) : ""}</p>` : ""}
@@ -342,7 +393,7 @@
     const d = dataSpot(setId, n);
     const g = d?.cluster && !user ? gridPos.get(key) : null;
     const m = L.marker(g ? g.at : ll(pos), {
-      icon: (user || !d ? pinIcon : d.cluster ? badgeIcon : spotIcon)(s.color, n, isFound(setId, n) ? "found" : "", g?.off), title: `${s.name} #${n}${d?.name ? " · " + d.name : ""}${d?.area ? " — " + d.area : ""}`, draggable: user, riseOnHover: true,
+      icon: (user || !d ? pinIcon : d.cluster ? badgeIcon : spotIcon)(s.color, n, isFound(setId, n) ? "found" : "", g?.off, setGlyph(setId)), title: `${s.name} #${n}${d?.name ? " · " + d.name : ""}${d?.area ? " — " + d.area : ""}`, draggable: user, riseOnHover: true,
     }).bindPopup(() => collectiblePopup(setId, n), { ...POPUP_OPTS, minWidth: 260 });
     if (user) m.on("dragend", () => { state.pins[key] = xy(m.getLatLng()); save(); toast("Pin moved"); });
     m.addTo(layerOf(setId)); markers.set(key, m);
@@ -361,9 +412,9 @@
   };
   for (const s of SETS) for (const [n, d] of Object.entries(s.spots)) if (d.cluster)
     joinCluster(d.cluster, d.clusterAt, d.area, { layer: s.id, key: itemKey(s.id, +n), color: s.color, done: () => isFound(s.id, +n), user: () => isUserPin(s.id, +n),
-      icon: (off) => badgeIcon(s.color, +n, isFound(s.id, +n) ? "found" : "", off) });
+      icon: (off) => badgeIcon(s.color, +n, isFound(s.id, +n) ? "found" : "", off, setGlyph(s.id)) });
   const clusterLayer = L.layerGroup().addTo(map);
-  const GRID_COLS = 10, GRID_SX = 20, GRID_SY = 21, GAP_PX = 1.2; // px; GAP_PX scales the data's label gap (map units at the old base zoom)
+  const GRID_COLS = 10, GRID_SX = 25, GRID_SY = 27, GAP_PX = 1.2; // px; GAP_PX scales the data's label gap (map units at the old base zoom)
   function layoutClusters() {
     clusterLayer.clearLayers();
     for (const c of CLUSTERS.values()) {
@@ -398,7 +449,7 @@
   function standoutPopup(v) {
     const info = VINFO[v.name], sp = info.spot, shown = isRevealed(v), owned = state.owned.includes(v.id);
     return `<div class="pop">
-      <div class="meta"><span class="tag" style="background:color-mix(in srgb, #ff9f45 20%, transparent);color:#ff9f45">★ Standout vehicle</span>${accTagHtml(!shown && standoutInGrid.has(v.id) ? "area" : sp.acc)}</div>
+      <div class="meta"><span class="tag" style="background:color-mix(in srgb, #ff9f45 20%, transparent);color:#ff9f45"><span class="tag-ico">${GLYPH.car}</span>Standout vehicle</span>${accTagHtml(!shown && standoutInGrid.has(v.id) ? "area" : sp.acc)}</div>
       <h3>${esc(standoutTitle(v))}</h3>
       ${shown && hasCarImg.has(v.id) ? `<figure class="pop-car" style="--art:hsl(${hueOf(v)} 85% 68%)">${brandLogo(v)}<img src="assets/vehicles/${v.id}.webp" alt="${esc(v.name)}" decoding="async" /></figure>` : ""}
       ${shown ? `<p class="where"><b>${esc(sp.area)}</b> — ${esc(info.where)}</p><p>${esc(info.desc)}</p>${nearPhotoHtml(sp.pos, sp.acc)}`
@@ -413,7 +464,7 @@
     if (old) layerOf("standouts").removeLayer(old);
     const inGrid = standoutInGrid.has(v.id);
     const g = inGrid ? gridPos.get(key) : null;
-    const m = L.marker(g ? g.at : ll(sp.pos), { icon: (inGrid ? badgeIcon : spotIcon)("#ff9f45", "★", "standout-pin" + (state.owned.includes(v.id) ? " found" : ""), g?.off), title: `${standoutTitle(v)} — ${isRevealed(v) ? sp.area : standoutPlace.get(v.id) || sp.area}`, riseOnHover: true })
+    const m = L.marker(g ? g.at : ll(sp.pos), { icon: (inGrid ? badgeIcon : spotIcon)("#ff9f45", "★", "standout-pin" + (state.owned.includes(v.id) ? " found" : ""), g?.off, GLYPH.car), title: `${standoutTitle(v)} — ${isRevealed(v) ? sp.area : standoutPlace.get(v.id) || sp.area}`, riseOnHover: true })
       .bindPopup(() => standoutPopup(v), POPUP_OPTS);
     m.addTo(layerOf("standouts")); markers.set(key, m);
   }
@@ -427,7 +478,7 @@
     const p = sp && sp.acc !== "feature" && sp.acc !== "exact" && placeByName.get(sp.area.toLowerCase());
     if (!p) continue;
     standoutInGrid.add(v.id); standoutPlace.set(v.id, p.name);
-    joinCluster(p.pos.join(","), [p.pos[0], p.pos[1] + GAP[p.kind]], p.name, { layer: "standouts", key: standoutKey(v), color: "#ff9f45", done: () => state.owned.includes(v.id), icon: (off) => badgeIcon("#ff9f45", "★", "standout-pin" + (state.owned.includes(v.id) ? " found" : ""), off) });
+    joinCluster(p.pos.join(","), [p.pos[0], p.pos[1] + GAP[p.kind]], p.name, { layer: "standouts", key: standoutKey(v), color: "#ff9f45", done: () => state.owned.includes(v.id), icon: (off) => badgeIcon("#ff9f45", "★", "standout-pin" + (state.owned.includes(v.id) ? " found" : ""), off, GLYPH.car) });
   }
   STANDOUTS.forEach(addStandoutMarker);
 
@@ -493,10 +544,14 @@
   // line back to the spot, so every one of them can be clicked. Zooming or clicking the map folds them back.
   const fanLines = L.layerGroup().addTo(map);
   let fan = null; // [{ m, home, moved }]
+  // Fanned pins move to their own pane above the place names, so names never need to fade.
+  map.createPane("fan").style.zIndex = 640;
+  const fanRenderer = L.svg({ pane: "fan" });
   function unfan() {
     if (!fan) return;
     for (const f of fan) {
-      f.m.setZIndexOffset(f.z); f.m._icon?.classList.remove("fan-pin");
+      f.m.setZIndexOffset(f.z);
+      if (f.m._icon) { f.m._icon.classList.remove("fan-pin"); if (f.m._icon.parentNode === map.getPane("fan")) map.getPane("markerPane").appendChild(f.m._icon); }
       if (f.m.getLatLng().equals(f.moved)) f.m.setLatLng(f.home);
     }
     fan = null; fanLines.clearLayers(); $("#map").classList.remove("fanned");
@@ -521,8 +576,8 @@
       const a = -Math.PI / 2 + (i * 2 * Math.PI) / stack.length, d = L.point(Math.cos(a) * r, Math.sin(a) * r);
       const home = m.getLatLng(), moved = map.containerPointToLatLng(map.latLngToContainerPoint(home).add(d));
       const z = m.options.zIndexOffset || 0;
-      m.setLatLng(moved); m.setZIndexOffset(20000); m._icon.classList.add("fan-pin");
-      L.polyline([map.containerPointToLatLng(c), map.containerPointToLatLng(c.add(d))], { interactive: false, weight: 1.5, color: "#fff", opacity: 0.8, dashArray: "3 3" }).addTo(fanLines);
+      m.setLatLng(moved); m.setZIndexOffset(20000); m._icon.classList.add("fan-pin"); map.getPane("fan").appendChild(m._icon);
+      L.polyline([map.containerPointToLatLng(c), map.containerPointToLatLng(c.add(d))], { interactive: false, renderer: fanRenderer, weight: 1.5, color: "#fff", opacity: 0.9, dashArray: "3 3" }).addTo(fanLines);
       return { m, home, moved, z };
     });
     $("#map").classList.add("fanned");
